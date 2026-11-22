@@ -336,6 +336,18 @@ export interface UpsertJudgeTestcaseConfigRequestDTO {
   description?: string | null
 }
 
+/** AI 数据范围推荐请求，来自当前未保存题面 */
+export interface RecommendJudgeConstraintsRequestDTO {
+  content: string
+  inputDescription: string
+  outputDescription: string
+}
+
+/** AI 推荐的数据范围，需经出题人确认后才能用于完整草稿生成 */
+export interface JudgeConstraintsRecommendationDTO {
+  constraints: string
+}
+
 /** AI 判题配置草稿生成请求，来自当前未保存题面 */
 export interface GenerateJudgeConfigDraftRequestDTO {
   content: string

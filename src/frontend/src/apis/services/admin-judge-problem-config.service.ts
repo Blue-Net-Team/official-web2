@@ -5,8 +5,10 @@ import type {
   ConfirmJudgeLanguageLimitRequestDTO,
   GenerateJudgeConfigDraftRequestDTO,
   JudgeConfigDraftDTO,
+  JudgeConstraintsRecommendationDTO,
   JudgeProblemConfigDTO,
   ProgrammingLanguage,
+  RecommendJudgeConstraintsRequestDTO,
   UpsertJudgeProblemConfigRequestDTO,
 } from '@/apis/schema/assessment.dto'
 
@@ -15,6 +17,34 @@ import type {
  * 对应后端 /api/v1/admin/judge/questions/{questionId}/config 接口。
  */
 export const adminJudgeProblemConfigService = {
+  /** 数据范围为空时先请求推荐；结果经用户确认后才用于完整草稿生成。 */
+  async recommendConstraints(
+    data: RecommendJudgeConstraintsRequestDTO
+  ): Promise<JudgeConstraintsRecommendationDTO> {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 150000)
+    try {
+      const response = await fetch(`${AI_CHAT_BASE_URL}/judge-config-drafts/constraints`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+        signal: controller.signal,
+      })
+      if (!response.ok) {
+        const error = await response.json().catch(() => null)
+        throw new Error(error?.detail || `AI 服务请求失败: ${response.status}`)
+      }
+      return (await response.json()) as JudgeConstraintsRecommendationDTO
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        throw new Error('AI 数据范围推荐超时，请稍后重试')
+      }
+      throw error
+    } finally {
+      clearTimeout(timeout)
+    }
+  },
+
   /** 与 AI 客服一致直连 AI Service，基于当前未保存题面生成临时草稿。 */
   async generateDraft(data: GenerateJudgeConfigDraftRequestDTO): Promise<JudgeConfigDraftDTO> {
     const controller = new AbortController()

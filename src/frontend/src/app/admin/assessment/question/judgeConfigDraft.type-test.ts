@@ -2,10 +2,15 @@
  * AI 判题草稿映射的编译期契约。
  * 运行行为由确定性 Backend Mock 的 Playwright 链路覆盖。
  */
-import type { JudgeConfigDraftDTO } from '@/apis/schema/assessment.dto'
+import type {
+  JudgeConfigDraftDTO,
+  JudgeConstraintsRecommendationDTO,
+  RecommendJudgeConstraintsRequestDTO,
+} from '@/apis/schema/assessment.dto'
 import {
   hasJudgeDraftContent,
   mapJudgeConfigDraftToForm,
+  missingCompleteJudgeDraftSourceFields,
   missingJudgeDraftSourceFields,
 } from './judgeConfigDraft'
 
@@ -35,7 +40,16 @@ const patch = mapJudgeConfigDraftToForm(draft)
 const generatorArgs: string = patch.testcases[0].generatorArgs
 const generatedLanguage: 'python' = patch.generatorLanguage
 const missing: string[] = missingJudgeDraftSourceFields({ algorithmContent: '求和' })
+const missingComplete: string[] = missingCompleteJudgeDraftSourceFields({
+  algorithmContent: '求和',
+})
 const shouldConfirm: boolean = hasJudgeDraftContent(patch)
+const recommendationRequest: RecommendJudgeConstraintsRequestDTO = {
+  content: '给定 n 个整数，求和。',
+  inputDescription: '第一行 n，第二行 n 个整数。',
+  outputDescription: '输出整数和。',
+}
+const recommendation: JudgeConstraintsRecommendationDTO = { constraints: '1 <= n <= 100000' }
 
 // 人工字段通过展开 patch 保留，草稿契约不包含标准解或 Benchmark 字段。
 const merged = {
@@ -50,6 +64,9 @@ const manualBenchmark: number = merged.benchmarkRepeatTimes
 void generatorArgs
 void generatedLanguage
 void missing
+void missingComplete
 void shouldConfirm
+void recommendationRequest
+void recommendation
 void manualSource
 void manualBenchmark

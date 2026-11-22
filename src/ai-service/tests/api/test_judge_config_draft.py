@@ -15,7 +15,11 @@ from api.judge_config_draft import (
     JudgeConfigDraftGenerationError,
     JudgeConfigDraftGenerator,
     JudgeConfigDraftRequest,
+    JudgeConstraintsRecommendation,
+    JudgeConstraintsRecommendationGenerator,
+    JudgeConstraintsRecommendationRequest,
     get_judge_config_draft_generator,
+    get_judge_constraints_recommendation_generator,
     router,
 )
 
@@ -26,6 +30,14 @@ def valid_request_data() -> dict:
         "inputDescription": "第一行 n，第二行 n 个整数。",
         "outputDescription": "输出整数和。",
         "constraints": "1 <= n <= 100000",
+    }
+
+
+def valid_constraints_request_data() -> dict:
+    return {
+        "content": "给定 n 个整数，求和。",
+        "inputDescription": "第一行 n，第二行 n 个整数。",
+        "outputDescription": "输出整数和。",
     }
 
 
@@ -210,6 +222,99 @@ class TestJudgeConfigDraftGenerator:
                 JudgeConfigDraftRequest.model_validate(valid_request_data())
             )
         assert isinstance(exc_info.value.__cause__, RuntimeError)
+
+
+class TestJudgeConstraintsRecommendationModels:
+    def test_valid_contract_uses_camel_case(self):
+        request = JudgeConstraintsRecommendationRequest.model_validate(valid_constraints_request_data())
+        recommendation = JudgeConstraintsRecommendation.model_validate({"constraints": "1 <= n <= 100000"})
+
+        assert request.input_description.startswith("第一行")
+        assert recommendation.constraints == "1 <= n <= 100000"
+
+    @pytest.mark.parametrize("field", list(valid_constraints_request_data()))
+    def test_statement_fields_are_required_and_non_blank(self, field: str):
+        data = valid_constraints_request_data()
+        data[field] = "  "
+        with pytest.raises(ValidationError):
+            JudgeConstraintsRecommendationRequest.model_validate(data)
+
+    def test_recommended_constraints_must_not_be_blank(self):
+        with pytest.raises(ValidationError):
+            JudgeConstraintsRecommendation.model_validate({"constraints": "  "})
+
+
+class TestJudgeConstraintsRecommendationGenerator:
+    def test_structured_output_is_validated_and_returned(self):
+        llm = MagicMock()
+        structured = MagicMock()
+        expected = JudgeConstraintsRecommendation(constraints="1 <= n <= 100000")
+        structured.invoke.return_value = expected
+        llm._llm.with_structured_output.return_value = structured
+        request = JudgeConstraintsRecommendationRequest.model_validate(valid_constraints_request_data())
+
+        result = JudgeConstraintsRecommendationGenerator(llm=llm).generate(request)
+
+        assert result == expected
+        llm._llm.with_structured_output.assert_called_once_with(JudgeConstraintsRecommendation)
+        llm.invoke.assert_not_called()
+
+    def test_json_fallback_accepts_markdown_fence(self):
+        llm = MagicMock(spec=["invoke"])
+        llm.invoke.return_value = '```json\n{"constraints": "1 <= n <= 100000"}\n```'
+        request = JudgeConstraintsRecommendationRequest.model_validate(valid_constraints_request_data())
+
+        result = JudgeConstraintsRecommendationGenerator(llm=llm).generate(request)
+
+        assert result.constraints == "1 <= n <= 100000"
+
+    def test_blank_model_output_is_rejected(self):
+        llm = MagicMock(spec=["invoke"])
+        llm.invoke.return_value = '{"constraints": "  "}'
+        request = JudgeConstraintsRecommendationRequest.model_validate(valid_constraints_request_data())
+
+        with pytest.raises(JudgeConfigDraftGenerationError, match="校验"):
+            JudgeConstraintsRecommendationGenerator(llm=llm).generate(request)
+
+
+class TestJudgeConstraintsRecommendationApi:
+    def make_client(self, generator) -> TestClient:
+        app = FastAPI()
+        app.include_router(router, prefix="/ai/v1")
+        app.dependency_overrides[get_judge_constraints_recommendation_generator] = lambda: generator
+        return TestClient(app)
+
+    def test_success_returns_only_constraints(self):
+        generator = MagicMock()
+        generator.generate.return_value = JudgeConstraintsRecommendation(constraints="1 <= n <= 100000")
+        client = self.make_client(generator)
+
+        response = client.post("/ai/v1/judge-config-drafts/constraints", json=valid_constraints_request_data())
+
+        assert response.status_code == 200
+        assert response.json() == {"constraints": "1 <= n <= 100000"}
+
+    @pytest.mark.parametrize("field", list(valid_constraints_request_data()))
+    def test_invalid_request_does_not_call_generator(self, field: str):
+        generator = MagicMock()
+        client = self.make_client(generator)
+        data = valid_constraints_request_data()
+        data[field] = ""
+
+        response = client.post("/ai/v1/judge-config-drafts/constraints", json=data)
+
+        assert response.status_code == 422
+        generator.generate.assert_not_called()
+
+    def test_generation_failure_becomes_bad_gateway(self):
+        generator = MagicMock()
+        generator.generate.side_effect = JudgeConfigDraftGenerationError("模型输出无效")
+        client = self.make_client(generator)
+
+        response = client.post("/ai/v1/judge-config-drafts/constraints", json=valid_constraints_request_data())
+
+        assert response.status_code == 502
+        assert response.json()["detail"] == "模型输出无效"
 
 
 class TestJudgeConfigDraftApi:

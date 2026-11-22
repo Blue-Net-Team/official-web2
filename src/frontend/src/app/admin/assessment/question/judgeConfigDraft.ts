@@ -34,10 +34,14 @@ export interface JudgeConfigDraftFormPatch {
   }[]
 }
 
-const SOURCE_LABELS: [keyof JudgeDraftSourceValues, string][] = [
+const BASE_SOURCE_LABELS: [keyof JudgeDraftSourceValues, string][] = [
   ['algorithmContent', '题干'],
   ['inputDescription', '输入说明'],
   ['outputDescription', '输出说明'],
+]
+
+const COMPLETE_SOURCE_LABELS: [keyof JudgeDraftSourceValues, string][] = [
+  ...BASE_SOURCE_LABELS,
   ['constraints', '数据范围'],
 ]
 
@@ -55,8 +59,16 @@ const CATEGORIES = new Set([
   'REGRESSION',
 ])
 
+/** AI 补全入口允许数据范围为空，由推荐步骤补齐。 */
 export function missingJudgeDraftSourceFields(values: JudgeDraftSourceValues): string[] {
-  return SOURCE_LABELS.filter(([field]) => !values[field]?.trim()).map(([, label]) => label)
+  return BASE_SOURCE_LABELS.filter(([field]) => !values[field]?.trim()).map(([, label]) => label)
+}
+
+/** 完整配置生成必须具有用户填写或确认后的数据范围。 */
+export function missingCompleteJudgeDraftSourceFields(values: JudgeDraftSourceValues): string[] {
+  return COMPLETE_SOURCE_LABELS.filter(([field]) => !values[field]?.trim()).map(
+    ([, label]) => label
+  )
 }
 
 export function hasJudgeDraftContent(values: JudgeDraftTargetValues): boolean {

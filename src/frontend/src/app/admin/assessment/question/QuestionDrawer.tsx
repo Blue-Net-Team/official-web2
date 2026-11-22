@@ -19,6 +19,7 @@ import {
   Grid,
   Input,
   InputNumber,
+  Modal,
   Popconfirm,
   Radio,
   Segmented,
@@ -55,6 +56,7 @@ import { buildPreviewStatement, type PreviewSourceValues } from './buildPreviewS
 import {
   hasJudgeDraftContent,
   mapJudgeConfigDraftToForm,
+  missingCompleteJudgeDraftSourceFields,
   missingJudgeDraftSourceFields,
 } from './judgeConfigDraft'
 import CodeEditor from '@/components/CodeEditor'
@@ -458,6 +460,10 @@ export default function QuestionDrawer({
   const [judgeConfig, setJudgeConfig] = useState<JudgeProblemConfigDTO | null>(null)
   const [judgeConfigLoading, setJudgeConfigLoading] = useState(false)
   const [aiDraftLoading, setAiDraftLoading] = useState(false)
+  const [aiDraftStage, setAiDraftStage] = useState<'recommend' | 'generate' | null>(null)
+  const [constraintsModalOpen, setConstraintsModalOpen] = useState(false)
+  const [recommendedConstraints, setRecommendedConstraints] = useState('')
+  const aiOperationRef = useRef(0)
   /** 窄视口下「编辑 / 预览」二选一 */
   const [mobilePane, setMobilePane] = useState<'edit' | 'preview'>('edit')
 
@@ -478,9 +484,18 @@ export default function QuestionDrawer({
     }
   }
   const questionTypeValue = Form.useWatch('questionType', form)
+
+  // 关闭抽屉、切换题目或题型后，使尚未完成的 AI 请求失去回填资格。
+  useEffect(() => {
+    aiOperationRef.current += 1
+    setAiDraftLoading(false)
+    setAiDraftStage(null)
+    setConstraintsModalOpen(false)
+    setRecommendedConstraints('')
+  }, [open, question?.id, mode, questionTypeValue])
+
   const attachmentIdValue = Form.useWatch('attachmentId', form)
   const optionsValue = Form.useWatch('options', form)
-  const standardSolutionsValue = Form.useWatch('standardSolutions', form)
   const generatorLanguage = Form.useWatch('generatorLanguage', form)
   const generatorSourceValue = Form.useWatch('generatorSource', form)
   const examplesValue = Form.useWatch('examples', form)
@@ -734,6 +749,53 @@ export default function QuestionDrawer({
     }
   }
 
+  const showAiDraftError = (err: unknown, fallback: string) => {
+    const msg =
+      err instanceof Error
+        ? err.message
+        : (err as { response?: { data?: { msg?: string } } })?.response?.data?.msg
+    messageApi.error(msg || fallback)
+  }
+
+  /** 使用已填写或刚确认的范围生成完整草稿，仅在响应完整有效后原子回填。 */
+  const generateCompleteAiDraft = async (values: FormValues, constraints = values.constraints) => {
+    const sourceValues = { ...values, constraints }
+    const missingFields = missingCompleteJudgeDraftSourceFields(sourceValues)
+    if (missingFields.length > 0) {
+      messageApi.error(`请先填写：${missingFields.join('、')}`)
+      return
+    }
+
+    const operation = ++aiOperationRef.current
+    setAiDraftLoading(true)
+    setAiDraftStage('generate')
+    try {
+      const draft = await adminJudgeProblemConfigService.generateDraft({
+        content: sourceValues.algorithmContent,
+        inputDescription: sourceValues.inputDescription,
+        outputDescription: sourceValues.outputDescription,
+        constraints,
+      })
+      const patch = mapJudgeConfigDraftToForm(draft)
+      if (operation !== aiOperationRef.current) return
+      form.setFieldsValue(patch)
+      setConstraintsModalOpen(false)
+      setRecommendedConstraints('')
+      messageApi.success(
+        `已生成 ${patch.examples.length} 个书面用例、${patch.runTestCases.length} 个默认运行用例和 ${patch.testcases.length} 个正式用例配置，请检查后保存`
+      )
+    } catch (err: unknown) {
+      if (operation !== aiOperationRef.current) return
+      setConstraintsModalOpen(false)
+      showAiDraftError(err, 'AI 生成失败，请稍后重试')
+    } finally {
+      if (operation === aiOperationRef.current) {
+        setAiDraftLoading(false)
+        setAiDraftStage(null)
+      }
+    }
+  }
+
   const handleGenerateAiDraft = async () => {
     if (aiDraftLoading) return
     const values = form.getFieldsValue(true)
@@ -743,28 +805,50 @@ export default function QuestionDrawer({
       return
     }
 
+    if (values.constraints?.trim()) {
+      await generateCompleteAiDraft(values)
+      return
+    }
+
+    const operation = ++aiOperationRef.current
     setAiDraftLoading(true)
+    setAiDraftStage('recommend')
     try {
-      const draft = await adminJudgeProblemConfigService.generateDraft({
+      const recommendation = await adminJudgeProblemConfigService.recommendConstraints({
         content: values.algorithmContent,
         inputDescription: values.inputDescription,
         outputDescription: values.outputDescription,
-        constraints: values.constraints,
       })
-      const patch = mapJudgeConfigDraftToForm(draft)
-      form.setFieldsValue(patch)
-      messageApi.success(
-        `已生成 ${patch.examples.length} 个书面用例、${patch.runTestCases.length} 个默认运行用例和 ${patch.testcases.length} 个正式用例配置，请检查后保存`
-      )
+      if (operation !== aiOperationRef.current) return
+      if (typeof recommendation.constraints !== 'string' || !recommendation.constraints.trim()) {
+        throw new Error('AI 返回的数据范围为空或格式无效')
+      }
+      setRecommendedConstraints(recommendation.constraints)
+      setConstraintsModalOpen(true)
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : (err as { response?: { data?: { msg?: string } } })?.response?.data?.msg
-      messageApi.error(msg || 'AI 生成失败，请稍后重试')
+      if (operation === aiOperationRef.current) {
+        showAiDraftError(err, 'AI 数据范围推荐失败，请稍后重试')
+      }
     } finally {
-      setAiDraftLoading(false)
+      if (operation === aiOperationRef.current) {
+        setAiDraftLoading(false)
+        setAiDraftStage(null)
+      }
     }
+  }
+
+  const handleCancelConstraintsRecommendation = () => {
+    if (aiDraftStage === 'generate') return
+    setConstraintsModalOpen(false)
+    setRecommendedConstraints('')
+  }
+
+  const handleConfirmConstraintsRecommendation = async () => {
+    const constraints = recommendedConstraints.trim()
+    if (aiDraftLoading || !constraints) return
+    // 保存用户编辑后的确切文本；第二阶段不读取推荐前的空表单值。
+    form.setFieldsValue({ constraints })
+    await generateCompleteAiDraft(form.getFieldsValue(true), constraints)
   }
 
   const { upload } = usePresignedUpload()
@@ -827,7 +911,7 @@ export default function QuestionDrawer({
       <Input.TextArea
         autoSize={{ minRows: 3, maxRows: 20 }}
         placeholder={placeholder}
-        disabled={isViewMode}
+        disabled={isViewMode || (name === 'constraints' && aiDraftStage === 'generate')}
       />
     </Form.Item>
   )
@@ -1737,6 +1821,36 @@ export default function QuestionDrawer({
 
         {renderContentFields()}
       </Form>
+      <Modal
+        title="AI 推荐的数据范围"
+        open={constraintsModalOpen}
+        onOk={handleConfirmConstraintsRecommendation}
+        onCancel={handleCancelConstraintsRecommendation}
+        okText={aiDraftStage === 'generate' ? '正在生成配置' : '确认并生成配置'}
+        cancelText="取消"
+        confirmLoading={aiDraftStage === 'generate'}
+        closable={aiDraftStage !== 'generate'}
+        mask={{ closable: false }}
+        keyboard={aiDraftStage !== 'generate'}
+        cancelButtonProps={{ disabled: aiDraftStage === 'generate' }}
+        okButtonProps={{ disabled: !recommendedConstraints.trim() }}
+        destroyOnHidden={false}
+      >
+        <Alert
+          type="info"
+          showIcon
+          className="mb-4"
+          title="请检查数据规模、取值上下界和特殊约束。后续所有用例将按确认后的范围生成。"
+        />
+        <Input.TextArea
+          aria-label="推荐数据范围"
+          value={recommendedConstraints}
+          onChange={(event) => setRecommendedConstraints(event.target.value)}
+          disabled={aiDraftStage === 'generate'}
+          autoSize={{ minRows: 6, maxRows: 16 }}
+          placeholder="数据范围不能为空"
+        />
+      </Modal>
     </Drawer>
   )
 }
