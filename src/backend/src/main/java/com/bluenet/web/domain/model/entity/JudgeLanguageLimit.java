@@ -21,7 +21,7 @@ public class JudgeLanguageLimit {
     /**
      * 算法题目主键。
      */
-    private Long questionId;
+    private Long problemId;
     /**
      * 编程语言值。
      */
@@ -52,7 +52,7 @@ public class JudgeLanguageLimit {
     private Long sourceConfigId;
 
     public static JudgeLanguageLimit createConfirmed(
-            Long questionId,
+            Long problemId,
             String language,
             Integer timeLimitMs,
             Integer memoryLimitKb,
@@ -60,7 +60,7 @@ public class JudgeLanguageLimit {
             Long sourceConfigId) {
         return new JudgeLanguageLimit(
                 null,
-                questionId,
+                problemId,
                 language,
                 timeLimitMs,
                 memoryLimitKb,
@@ -72,7 +72,7 @@ public class JudgeLanguageLimit {
 
     public static JudgeLanguageLimit reconstruct(
             Long id,
-            Long questionId,
+            Long problemId,
             String language,
             Integer timeLimitMs,
             Integer memoryLimitKb,
@@ -82,7 +82,7 @@ public class JudgeLanguageLimit {
             Long sourceConfigId) {
         return new JudgeLanguageLimit(
                 id,
-                questionId,
+                problemId,
                 language,
                 timeLimitMs,
                 memoryLimitKb,

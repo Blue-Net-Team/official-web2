@@ -29,7 +29,7 @@ class JudgeProblemConfigTest {
                 100);
 
         assertThat(config.getId()).isNull();
-        assertThat(config.getQuestionId()).isEqualTo(1L);
+        assertThat(config.getProblemId()).isEqualTo(1L);
         assertThat(config.getGeneratorLanguage()).isEqualTo("python");
         assertThat(config.getGeneratorObjectKey()).isEqualTo("generator.py");
         assertThat(config.getGeneratorObjectHash()).isEqualTo("hash-1");
@@ -82,7 +82,7 @@ class JudgeProblemConfigTest {
                 200);
 
         assertThat(config.getId()).isEqualTo(100L);
-        assertThat(config.getQuestionId()).isEqualTo(2L);
+        assertThat(config.getProblemId()).isEqualTo(2L);
         assertThat(config.getGeneratorLanguage()).isEqualTo("cpp");
         assertThat(config.getGeneratorObjectKey()).isEqualTo("gen.cpp");
         assertThat(config.getGeneratorObjectHash()).isEqualTo("hash-2");

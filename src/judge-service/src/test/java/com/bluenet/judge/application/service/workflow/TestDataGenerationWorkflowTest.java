@@ -263,7 +263,7 @@ class TestDataGenerationWorkflowTest {
 
         JudgeProblemConfigRecord config = new JudgeProblemConfigRecord();
         config.setId(CONFIG_ID);
-        config.setQuestionId(QUESTION_ID);
+        config.setProblemId(QUESTION_ID);
         config.setGeneratorLanguage("python");
         config.setPrimaryStandardLanguage("python");
 
@@ -295,7 +295,7 @@ class TestDataGenerationWorkflowTest {
         return writes.stream().map(write -> {
             JudgeTestCaseRecord record = new JudgeTestCaseRecord();
             record.setConfigId(write.getConfigId());
-            record.setQuestionId(write.getQuestionId());
+            record.setProblemId(write.getProblemId());
             record.setCaseNo(write.getCaseNo());
             record.setInputObjectKey(write.getInputObjectKey());
             record.setOutputObjectKey(write.getOutputObjectKey());

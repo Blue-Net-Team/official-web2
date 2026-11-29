@@ -11,15 +11,18 @@ import com.bluenet.web.domain.exception.BadRequest;
 import com.bluenet.web.domain.exception.DataConflict;
 import com.bluenet.web.domain.exception.DataNotFound;
 import com.bluenet.web.domain.exception.Forbidden;
+import com.bluenet.web.domain.model.entity.AlgorithmProblem;
 import com.bluenet.web.domain.model.entity.AssessmentAnswer;
 import com.bluenet.web.domain.model.entity.AssessmentQuestion;
 import com.bluenet.web.domain.model.entity.AssessmentTime;
 import com.bluenet.web.domain.model.entity.JudgeLanguageLimit;
 import com.bluenet.web.domain.model.entity.User;
+import com.bluenet.web.domain.model.enumerate.AlgorithmProblemScope;
 import com.bluenet.web.domain.model.enumerate.Direction;
 import com.bluenet.web.domain.model.enumerate.QuestionType;
 import com.bluenet.web.domain.model.vo.question_content.AlgorithmContent;
 import com.bluenet.web.domain.model.vo.question_content.SingleChoiceContent;
+import com.bluenet.web.domain.repository.AlgorithmProblemRepository;
 import com.bluenet.web.domain.repository.AssessmentAnswerRepository;
 import com.bluenet.web.domain.repository.AssessmentJudgementRepository;
 import com.bluenet.web.domain.repository.AssessmentQuestionRepository;
@@ -73,6 +76,9 @@ class AssessmentQuestionCloneAppServiceImplIntegrationTest extends DBIntegration
 
     @Autowired
     private AssessmentTimeRepository assessmentTimeRepository;
+
+    @Autowired
+    private AlgorithmProblemRepository algorithmProblemRepository;
 
     @Autowired
     private AssessmentAnswerRepository assessmentAnswerRepository;
@@ -190,19 +196,14 @@ class AssessmentQuestionCloneAppServiceImplIntegrationTest extends DBIntegration
         User admin = createSuperAdmin();
         AssessmentTime sourceTime = createTime(Direction.COMPUTER_VISION, 2024);
         AssessmentTime targetTime = createTime(Direction.COMPUTER_VISION, 2025);
-        AssessmentQuestion source = AssessmentFixture.questionBuilder()
-                .assessmentTime(sourceTime)
-                .type(QuestionType.ALGORITHM)
-                .title("源算法题")
-                .content(algorithmContent())
-                .save(assessmentQuestionRepository);
+        AssessmentQuestion source = createAlgorithmQuestion(sourceTime);
 
         AssessmentQuestionResult result = assessmentQuestionAppService.cloneQuestion(
                 admin.getId(),
                 cloneCommand(source.getId(), targetTime.getId(), 1));
 
         AssessmentQuestion target = assessmentQuestionRepository.findById(result.id()).orElseThrow();
-        AlgorithmContent content = (AlgorithmContent) target.getContent();
+        AlgorithmContent content = (AlgorithmContent) result.content();
         assertEquals("算法题面", content.getContent());
         assertEquals("输入", content.getInputDescription());
         assertEquals("输出", content.getOutputDescription());
@@ -210,7 +211,7 @@ class AssessmentQuestionCloneAppServiceImplIntegrationTest extends DBIntegration
         assertEquals("1 2", content.getExamples().get(0).getInput());
         assertEquals("3", content.getRunTestCases().get(0).getExpectedOutput());
         assertEquals("print(1)", content.getStarterCode().get("python"));
-        assertTrue(judgeProblemConfigRepository.findByQuestionId(target.getId()).isEmpty());
+        assertTrue(judgeProblemConfigRepository.findByProblemId(result.algorithmProblemId()).isEmpty());
     }
 
     @Test
@@ -223,16 +224,16 @@ class AssessmentQuestionCloneAppServiceImplIntegrationTest extends DBIntegration
         JudgeProblemConfigResult sourceConfig = createJudgeConfig(source);
         jdbcTemplate.update(
                 "INSERT INTO tb_judge_test_case "
-                        + "(config_id, question_id, case_no, category, input_object_key, input_object_hash, "
+                        + "(config_id, problem_id, case_no, category, input_object_key, input_object_hash, "
                         + "output_object_key, output_object_hash, input_size_bytes, output_size_bytes, weight, hidden, sample) "
                         + "VALUES (?, ?, 1, 'NORMAL', ?, 'in-hash', ?, 'out-hash', 1, 1, 1, TRUE, FALSE)",
                 sourceConfig.id(),
-                source.getId(),
-                "questions/" + source.getId() + "/current/testcases/0001-in.in",
-                "questions/" + source.getId() + "/current/testcases/0001-out.out");
+                source.getAlgorithmProblemId(),
+                "questions/" + source.getAlgorithmProblemId() + "/current/testcases/0001-in.in",
+                "questions/" + source.getAlgorithmProblemId() + "/current/testcases/0001-out.out");
         judgeLanguageLimitRepository.upsertConfirmedLimit(
                 JudgeLanguageLimit.createConfirmed(
-                        source.getId(),
+                        source.getAlgorithmProblemId(),
                         "python",
                         1000,
                         65536,
@@ -244,10 +245,10 @@ class AssessmentQuestionCloneAppServiceImplIntegrationTest extends DBIntegration
                 cloneCommand(source.getId(), targetTime.getId(), 1));
 
         JudgeProblemConfigResult targetConfig = judgeProblemConfigAdminService
-                .findByQuestionId(result.id())
+                .findByProblemId(result.algorithmProblemId())
                 .orElseThrow();
         assertNotEquals(sourceConfig.id(), targetConfig.id());
-        assertEquals(result.id(), targetConfig.questionId());
+        assertEquals(result.algorithmProblemId(), targetConfig.problemId());
         assertEquals("DRAFT", targetConfig.status());
         assertEquals(sourceConfig.generatorLanguage(), targetConfig.generatorLanguage());
         assertEquals(sourceConfig.generatorSource(), targetConfig.generatorSource());
@@ -270,7 +271,8 @@ class AssessmentQuestionCloneAppServiceImplIntegrationTest extends DBIntegration
                         .getBenchmarkStatus());
         assertEquals(1, judgeTestcaseConfigRepository.findByConfigId(targetConfig.id()).size());
         assertNotEquals(sourceConfig.generatorObjectKey(), targetConfig.generatorObjectKey());
-        assertTrue(targetConfig.generatorObjectKey().startsWith("questions/" + result.id() + "/current/"));
+        assertTrue(
+                targetConfig.generatorObjectKey().startsWith("problems/" + result.algorithmProblemId() + "/current/"));
         assertTrue(judgeAssets.containsKey(targetConfig.generatorObjectKey()));
         assertTrue(judgeAssets.containsKey(targetConfig.manifestObjectKey()));
         assertEquals(
@@ -279,10 +281,14 @@ class AssessmentQuestionCloneAppServiceImplIntegrationTest extends DBIntegration
                         "SELECT COUNT(*) FROM tb_judge_test_case WHERE config_id = ?",
                         Integer.class,
                         targetConfig.id()));
-        assertFalse(judgeLanguageLimitRepository.existsConfirmedByQuestionIdAndLanguage(result.id(), "python"));
-        assertTrue(judgeLanguageLimitRepository.existsConfirmedByQuestionIdAndLanguage(source.getId(), "python"));
+        assertFalse(
+                judgeLanguageLimitRepository
+                        .existsConfirmedByProblemIdAndLanguage(result.algorithmProblemId(), "python"));
+        assertTrue(
+                judgeLanguageLimitRepository
+                        .existsConfirmedByProblemIdAndLanguage(source.getAlgorithmProblemId(), "python"));
         var manifest = objectMapper.readTree(judgeAssets.get(targetConfig.manifestObjectKey()));
-        assertEquals(result.id(), manifest.path("questionId").asLong());
+        assertEquals(result.algorithmProblemId(), manifest.path("problemId").asLong());
         assertEquals(targetConfig.id(), manifest.path("configId").asLong());
         verifyNoInteractions(testDataGenerationPublisher);
     }
@@ -299,19 +305,19 @@ class AssessmentQuestionCloneAppServiceImplIntegrationTest extends DBIntegration
                 admin.getId(),
                 cloneCommand(source.getId(), targetTime.getId(), 1));
         JudgeProblemConfigResult targetConfig = judgeProblemConfigAdminService
-                .findByQuestionId(result.id())
+                .findByProblemId(result.algorithmProblemId())
                 .orElseThrow();
 
         assessmentQuestionAppService.deleteQuestion(source.getId());
 
-        assertFalse(judgeAssets.containsKey(sourceConfig.generatorObjectKey()));
+        assertTrue(judgeAssets.containsKey(sourceConfig.generatorObjectKey()));
         assertTrue(judgeAssets.containsKey(targetConfig.generatorObjectKey()));
         assertTrue(judgeAssets.containsKey(targetConfig.manifestObjectKey()));
-        assertTrue(judgeProblemConfigRepository.findByQuestionId(result.id()).isPresent());
+        assertTrue(judgeProblemConfigRepository.findByProblemId(result.algorithmProblemId()).isPresent());
         assertEquals(
                 sourceConfig.generatorSource(),
                 judgeProblemConfigAdminService
-                        .findByQuestionId(result.id())
+                        .findByProblemId(result.algorithmProblemId())
                         .orElseThrow()
                         .generatorSource());
     }
@@ -333,7 +339,7 @@ class AssessmentQuestionCloneAppServiceImplIntegrationTest extends DBIntegration
                         cloneCommand(source.getId(), targetTime.getId(), 1)));
 
         assertEquals(0, assessmentQuestionRepository.countByAssessmentTimeId(targetTime.getId()));
-        assertTrue(judgeProblemConfigRepository.findByQuestionId(source.getId()).isPresent());
+        assertTrue(judgeProblemConfigRepository.findByProblemId(source.getAlgorithmProblemId()).isPresent());
     }
 
     @Test
@@ -355,7 +361,7 @@ class AssessmentQuestionCloneAppServiceImplIntegrationTest extends DBIntegration
         assertEquals(0, assessmentQuestionRepository.countByAssessmentTimeId(targetTime.getId()));
         assertTrue(judgeAssets.containsKey(sourceConfig.generatorObjectKey()));
         assertTrue(judgeAssets.containsKey(sourceConfig.manifestObjectKey()));
-        assertTrue(judgeProblemConfigRepository.findByQuestionId(source.getId()).isPresent());
+        assertTrue(judgeProblemConfigRepository.findByProblemId(source.getAlgorithmProblemId()).isPresent());
     }
 
     @Test
@@ -536,16 +542,27 @@ class AssessmentQuestionCloneAppServiceImplIntegrationTest extends DBIntegration
     private AssessmentQuestion createSourceQuestion(AssessmentTime sourceTime) {
         return AssessmentFixture.questionBuilder()
                 .assessmentTime(sourceTime)
+                .fileUpload()
                 .save(assessmentQuestionRepository);
     }
 
     private AssessmentQuestion createAlgorithmQuestion(AssessmentTime assessmentTime) {
-        return AssessmentFixture.questionBuilder()
-                .assessmentTime(assessmentTime)
-                .type(QuestionType.ALGORITHM)
-                .title("源算法题")
-                .content(algorithmContent())
-                .save(assessmentQuestionRepository);
+        AlgorithmProblem problem = AlgorithmProblem.create(
+                "源算法题",
+                algorithmContent(),
+                AlgorithmProblemScope.PRIVATE,
+                null,
+                1L);
+        algorithmProblemRepository.save(problem);
+        AssessmentQuestion question = AssessmentQuestion.createAlgorithm(
+                assessmentTime.getId(),
+                1,
+                problem.getTitle(),
+                problem.getId(),
+                null,
+                new BigDecimal("100"));
+        assessmentQuestionRepository.save(question);
+        return question;
     }
 
     private JudgeProblemConfigResult createJudgeConfig(AssessmentQuestion question) {
@@ -560,7 +577,7 @@ class AssessmentQuestionCloneAppServiceImplIntegrationTest extends DBIntegration
                 false,
                 "常规用例");
         return judgeProblemConfigAdminService.upsert(
-                question.getId(),
+                question.getAlgorithmProblemId(),
                 new JudgeProblemConfigCommands.UpsertCommand(
                         "python",
                         "print(1)",

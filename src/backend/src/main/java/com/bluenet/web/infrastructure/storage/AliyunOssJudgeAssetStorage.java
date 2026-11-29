@@ -116,6 +116,9 @@ public class AliyunOssJudgeAssetStorage implements JudgeAssetStorage {
             log.debug("Judge asset loaded from Aliyun OSS: {}/{}", bucket, objectKey);
             return data;
         } catch (OSSException e) {
+            if ("NoSuchKey".equals(e.getErrorCode())) {
+                return new byte[0];
+            }
             log.error("Error loading judge asset from Aliyun OSS: {}/{}", bucket, objectKey, e);
             throw new RuntimeException("Failed to read judge asset: " + objectKey, e);
         } catch (Exception e) {

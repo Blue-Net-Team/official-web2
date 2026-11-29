@@ -132,6 +132,20 @@ MSYS_NO_PATHCONV=1 docker run -d \
 docker build -t bluenet-api-service:latest src/backend
 ```
 
+## 算法题库迁移与发布校验
+
+包含 V31 算法题库迁移的版本必须同批部署 Backend 与 Judge Service，再部署 Frontend。发布前备份 PostgreSQL 并记录 judge bucket 对象清单；不要只升级其中一个 Java 服务。
+
+迁移不会删除或搬迁历史 `questions/{questionId}/current/` 对象，新增对象写入 `problems/{problemId}/current/`。回滚需停止新服务并恢复数据库备份和上一批服务版本，对象存储无需回滚；备份后的新增业务数据按恢复策略处理。
+
+发布后至少校验：
+
+- 所有算法考核题都有 `algorithm_problem_id`，非算法题该字段为空。
+- 判题配置、标准解、测试数据与语言限制已归属 Problem，状态与迁移前一致。
+- 历史答案、判题任务、评判和统计数量不变，旧 OSS 对象键可读取。
+- 同一 READY 公共题可被两场考核直接复用且不会触发重新生成。
+- 派生题独立为 DRAFT，READY 引用题不可原地修改。
+
 ## 相关文档
 
 - [04-01-环境配置](./04-01-环境配置.md)

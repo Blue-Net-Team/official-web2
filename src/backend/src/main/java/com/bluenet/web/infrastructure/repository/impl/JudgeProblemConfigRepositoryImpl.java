@@ -27,15 +27,15 @@ public class JudgeProblemConfigRepositoryImpl implements JudgeProblemConfigRepos
     }
 
     @Override
-    public Optional<JudgeProblemConfig> findByQuestionId(Long questionId) {
-        JudgeProblemConfigDO dataObject = judgeProblemConfigMapper.selectByQuestionId(questionId);
+    public Optional<JudgeProblemConfig> findByProblemId(Long problemId) {
+        JudgeProblemConfigDO dataObject = judgeProblemConfigMapper.selectByProblemId(problemId);
         JudgeProblemConfig entity = judgeProblemConfigRepositoryConverter.toEntity(dataObject);
         return Optional.ofNullable(entity);
     }
 
     @Override
-    public Optional<Long> findIdByQuestionId(Long questionId) {
-        Long configId = judgeProblemConfigMapper.selectIdByQuestionId(questionId);
+    public Optional<Long> findIdByProblemId(Long problemId) {
+        Long configId = judgeProblemConfigMapper.selectIdByProblemId(problemId);
         return Optional.ofNullable(configId);
     }
 
@@ -55,7 +55,7 @@ public class JudgeProblemConfigRepositoryImpl implements JudgeProblemConfigRepos
     }
 
     @Override
-    public void deleteByQuestionId(Long questionId) {
-        judgeProblemConfigMapper.deleteByQuestionId(questionId);
+    public void deleteByProblemId(Long problemId) {
+        judgeProblemConfigMapper.deleteByProblemId(problemId);
     }
 }

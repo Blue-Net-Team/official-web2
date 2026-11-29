@@ -23,7 +23,7 @@ public class JudgeLanguageLimitDO {
     @TableId(type = IdType.AUTO)
     private Long id;
     /** 算法题目主键。 */
-    private Long questionId;
+    private Long problemId;
     /** 编程语言值。 */
     private String language;
     /** 时间限制，单位毫秒。 */

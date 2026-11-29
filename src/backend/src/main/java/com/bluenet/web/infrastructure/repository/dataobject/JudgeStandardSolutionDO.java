@@ -29,7 +29,7 @@ public class JudgeStandardSolutionDO {
     /**
      * 算法题目主键。
      */
-    private Long questionId;
+    private Long problemId;
     /**
      * 标准解语言。
      */

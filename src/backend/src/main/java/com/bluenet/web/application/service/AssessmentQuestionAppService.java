@@ -22,6 +22,9 @@ public interface AssessmentQuestionAppService {
      */
     AssessmentQuestionResult createQuestion(AssessmentQuestionCommands.CreateAssessmentQuestionCommand command);
 
+    AssessmentQuestionResult createAlgorithmQuestion(
+            Long userId, AssessmentQuestionCommands.CreateAssessmentQuestionCommand command);
+
     /**
      * 将单道考题独立克隆到目标考核时间。
      *

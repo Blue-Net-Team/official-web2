@@ -20,20 +20,20 @@ public interface JudgeProblemConfigRepository {
     /**
      * 根据题目查询当前判题配置。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @return 当前判题配置；不存在时为空。
      */
-    Optional<JudgeProblemConfig> findByQuestionId(Long questionId);
+    Optional<JudgeProblemConfig> findByProblemId(Long problemId);
 
     /**
      * 根据题目查询当前判题配置主键。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @return 当前判题配置主键；不存在时为空。
      */
-    Optional<Long> findIdByQuestionId(Long questionId);
+    Optional<Long> findIdByProblemId(Long problemId);
 
     /**
      * 更新当前配置的 manifest 对象信息。
@@ -66,8 +66,8 @@ public interface JudgeProblemConfigRepository {
     /**
      * 根据题目删除判题配置。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      */
-    void deleteByQuestionId(Long questionId);
+    void deleteByProblemId(Long problemId);
 }

@@ -60,4 +60,5 @@ public class AssessmentQuestionDO {
      * 答案、题目或评审记录在考核中的得分。
      */
     private BigDecimal score;
+    private Long algorithmProblemId;
 }

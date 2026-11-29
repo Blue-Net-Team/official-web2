@@ -4,7 +4,7 @@
     <resultMap id="BaseResultMap" type="com.bluenet.web.infrastructure.repository.dataobject.JudgeStandardSolutionDO">
         <id column="id" property="id"/>
         <result column="config_id" property="configId"/>
-        <result column="question_id" property="questionId"/>
+        <result column="problem_id" property="problemId"/>
         <result column="language" property="language"/>
         <result column="object_key" property="objectKey"/>
         <result column="object_hash" property="objectHash"/>

@@ -11,6 +11,8 @@ import com.bluenet.web.application.command.judge.JudgeProblemConfigCommands;
 import com.bluenet.web.application.result.judge.JudgeLanguageLimitResult;
 import com.bluenet.web.application.result.judge.JudgeProblemConfigResult;
 import com.bluenet.web.application.service.JudgeProblemConfigAdminService;
+import com.bluenet.web.domain.model.entity.AssessmentQuestion;
+import com.bluenet.web.domain.repository.AssessmentQuestionRepository;
 import com.bluenet.web.infrastructure.security.principal.WithSecurityPrincipal;
 import io.github.ivencn.infra.security.principal.UserCTX;
 import com.bluenet.web.testconfig.TestSecurityConfig;
@@ -62,8 +64,20 @@ class AdminJudgeProblemConfigControllerIntegrationTest extends APIIntegrationTes
     @MockitoBean
     private JudgeProblemConfigResponseConverter judgeProblemConfigResponseConverter;
 
+    @MockitoBean
+    private AssessmentQuestionRepository assessmentQuestionRepository;
+
     @Autowired
     private JudgeProblemConfigRequestConverter judgeProblemConfigRequestConverter;
+
+    @org.junit.jupiter.api.BeforeEach
+    void stubQuestionAdapter() {
+        AssessmentQuestion question = AssessmentQuestion.createAlgorithm(20L, 1, "A+B", 1L, null, BigDecimal.TEN);
+        question.setId(55L);
+        org.mockito.Mockito.lenient()
+                .when(assessmentQuestionRepository.findById(55L))
+                .thenReturn(Optional.of(question));
+    }
 
     @AfterEach
     void tearDown() {
@@ -71,6 +85,52 @@ class AdminJudgeProblemConfigControllerIntegrationTest extends APIIntegrationTes
     }
 
     private static final long SUPER_ADMIN_USER_ID = 9999L;
+
+    @Test
+    @WithSecurityPrincipal(userId = SUPER_ADMIN_USER_ID, roleType = "SUPER_ADMIN", roleId = 1L, permissions = {
+            "algorithm-problem:judge-config-upsert", "algorithm-problem:judge-config-read",
+            "algorithm-problem:judge-generate", "algorithm-problem:judge-limit" })
+    void problemDefinitionEndpoints_shouldUseProblemIdDirectly() throws Exception {
+        when(judgeProblemConfigAdminService.findByProblemId(1L)).thenReturn(Optional.of(configResult()));
+        when(
+                judgeProblemConfigAdminService
+                        .upsert(any(Long.class), any(JudgeProblemConfigCommands.UpsertCommand.class)))
+                                .thenReturn(configResult());
+        when(judgeProblemConfigResponseConverter.toDTO(any(JudgeProblemConfigResult.class))).thenReturn(configDTO());
+
+        authenticateProblemAdmin();
+        mockMvc.perform(get("/api/v1/admin/judge/problems/{problemId}/config", 1L))
+                .andExpect(status().isOk());
+        authenticateProblemAdmin();
+        mockMvc.perform(
+                put("/api/v1/admin/judge/problems/{problemId}/config", 1L)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(validUpsertRequest())))
+                .andExpect(status().isOk());
+        authenticateProblemAdmin();
+        mockMvc.perform(post("/api/v1/admin/judge/problems/{problemId}/config/generation-tasks", 1L))
+                .andExpect(status().isOk());
+        authenticateProblemAdmin();
+        mockMvc.perform(
+                put("/api/v1/admin/judge/problems/{problemId}/config/language-limits/{language}", 1L, "python")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                objectMapper.writeValueAsString(
+                                        new ConfirmJudgeLanguageLimitRequestDTO(1200, 262144, 1024))))
+                .andExpect(status().isOk());
+    }
+
+    private void authenticateProblemAdmin() {
+        UserCTX.setPrincipal(
+                new io.github.ivencn.infra.security.principal.SecurityPrincipal(
+                        SUPER_ADMIN_USER_ID,
+                        com.bluenet.web.domain.model.enumerate.RoleType.SUPER_ADMIN,
+                        java.util.Set.of(
+                                "algorithm-problem:judge-config-upsert",
+                                "algorithm-problem:judge-config-read",
+                                "algorithm-problem:judge-generate",
+                                "algorithm-problem:judge-limit")));
+    }
 
     private JudgeProblemConfigResult configResult() {
         return new JudgeProblemConfigResult(
@@ -141,7 +201,7 @@ class AdminJudgeProblemConfigControllerIntegrationTest extends APIIntegrationTes
     @DisplayName("get: 普通成员访问应返回 403")
     @WithSecurityPrincipal(roleType = "MEMBER", roleId = 3L, permissions = {})
     void get_asMember_shouldReturn403() throws Exception {
-        MvcResult result = mockMvc.perform(get("/api/v1/admin/judge/questions/{questionId}/config", 1L))
+        MvcResult result = mockMvc.perform(get("/api/v1/admin/judge/questions/{questionId}/config", 55L))
                 .andExpect(status().isForbidden())
                 .andReturn();
         assertThat(result.getResponse().getStatus()).isEqualTo(403);
@@ -152,10 +212,10 @@ class AdminJudgeProblemConfigControllerIntegrationTest extends APIIntegrationTes
     @WithSecurityPrincipal(userId = SUPER_ADMIN_USER_ID, roleType = "SUPER_ADMIN", roleId = 1L, permissions = {
             "judge-problem-config:read" })
     void get_asSuperAdmin_shouldReturnConfig() throws Exception {
-        when(judgeProblemConfigAdminService.findByQuestionId(1L)).thenReturn(Optional.of(configResult()));
+        when(judgeProblemConfigAdminService.findByProblemId(1L)).thenReturn(Optional.of(configResult()));
         when(judgeProblemConfigResponseConverter.toDTO(any(JudgeProblemConfigResult.class))).thenReturn(configDTO());
 
-        MvcResult result = mockMvc.perform(get("/api/v1/admin/judge/questions/{questionId}/config", 1L))
+        MvcResult result = mockMvc.perform(get("/api/v1/admin/judge/questions/{questionId}/config", 55L))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(1))
                 .andExpect(jsonPath("$.data.languageLimits").isArray())
@@ -174,11 +234,11 @@ class AdminJudgeProblemConfigControllerIntegrationTest extends APIIntegrationTes
     @WithSecurityPrincipal(userId = SUPER_ADMIN_USER_ID, roleType = "SUPER_ADMIN", roleId = 1L, permissions = {
             "judge-problem-config:read" })
     void get_withoutLanguageLimits_shouldReturnEmptyArray() throws Exception {
-        when(judgeProblemConfigAdminService.findByQuestionId(1L)).thenReturn(Optional.of(configResult()));
+        when(judgeProblemConfigAdminService.findByProblemId(1L)).thenReturn(Optional.of(configResult()));
         when(judgeProblemConfigResponseConverter.toDTO(any(JudgeProblemConfigResult.class)))
                 .thenReturn(configDTO(List.of()));
 
-        mockMvc.perform(get("/api/v1/admin/judge/questions/{questionId}/config", 1L))
+        mockMvc.perform(get("/api/v1/admin/judge/questions/{questionId}/config", 55L))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.languageLimits").isArray())
                 .andExpect(jsonPath("$.data.languageLimits").isEmpty());
@@ -189,9 +249,9 @@ class AdminJudgeProblemConfigControllerIntegrationTest extends APIIntegrationTes
     @WithSecurityPrincipal(userId = SUPER_ADMIN_USER_ID, roleType = "SUPER_ADMIN", roleId = 1L, permissions = {
             "judge-problem-config:read" })
     void get_whenNotFound_shouldReturn404() throws Exception {
-        when(judgeProblemConfigAdminService.findByQuestionId(1L)).thenReturn(Optional.empty());
+        when(judgeProblemConfigAdminService.findByProblemId(1L)).thenReturn(Optional.empty());
 
-        MvcResult result = mockMvc.perform(get("/api/v1/admin/judge/questions/{questionId}/config", 1L))
+        MvcResult result = mockMvc.perform(get("/api/v1/admin/judge/questions/{questionId}/config", 55L))
                 .andExpect(status().isNotFound())
                 .andReturn();
         assertThat(result.getResponse().getStatus()).isEqualTo(404);
@@ -211,7 +271,7 @@ class AdminJudgeProblemConfigControllerIntegrationTest extends APIIntegrationTes
         UpsertJudgeProblemConfigRequestDTO request = validUpsertRequest();
 
         MvcResult result = mockMvc.perform(
-                put("/api/v1/admin/judge/questions/{questionId}/config", 1L)
+                put("/api/v1/admin/judge/questions/{questionId}/config", 55L)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
@@ -237,7 +297,7 @@ class AdminJudgeProblemConfigControllerIntegrationTest extends APIIntegrationTes
                 List.of());
 
         MvcResult result = mockMvc.perform(
-                put("/api/v1/admin/judge/questions/{questionId}/config", 1L)
+                put("/api/v1/admin/judge/questions/{questionId}/config", 55L)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
@@ -253,7 +313,7 @@ class AdminJudgeProblemConfigControllerIntegrationTest extends APIIntegrationTes
         doNothing().when(judgeProblemConfigAdminService).requestGeneration(1L);
 
         MvcResult result = mockMvc.perform(
-                post("/api/v1/admin/judge/questions/{questionId}/config/generation-tasks", 1L))
+                post("/api/v1/admin/judge/questions/{questionId}/config/generation-tasks", 55L))
                 .andExpect(status().isOk())
                 .andReturn();
         assertThat(result.getResponse().getStatus()).isEqualTo(200);
@@ -273,7 +333,7 @@ class AdminJudgeProblemConfigControllerIntegrationTest extends APIIntegrationTes
         ConfirmJudgeLanguageLimitRequestDTO request = new ConfirmJudgeLanguageLimitRequestDTO(1000, 65536, 1024);
 
         MvcResult result = mockMvc.perform(
-                put("/api/v1/admin/judge/questions/{questionId}/config/language-limits/{language}", 1L, "python")
+                put("/api/v1/admin/judge/questions/{questionId}/config/language-limits/{language}", 55L, "python")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())

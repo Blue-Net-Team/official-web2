@@ -2,10 +2,15 @@ package com.bluenet.web.application.service.impl;
 
 import com.bluenet.web.application.command.judge.JudgeProblemConfigCommands;
 import com.bluenet.web.application.result.judge.JudgeProblemConfigResult;
+import com.bluenet.web.domain.model.entity.AlgorithmProblem;
+import com.bluenet.web.domain.model.entity.AlgorithmProblemTest;
 import com.bluenet.web.domain.model.entity.JudgeLanguageLimit;
 import com.bluenet.web.domain.model.entity.JudgeProblemConfig;
 import com.bluenet.web.domain.model.entity.JudgeStandardSolution;
 import com.bluenet.web.domain.model.entity.JudgeTestcaseConfig;
+import com.bluenet.web.domain.model.enumerate.AlgorithmProblemScope;
+import com.bluenet.web.domain.model.policy.AlgorithmProblemPolicy;
+import com.bluenet.web.domain.repository.AlgorithmProblemRepository;
 import com.bluenet.web.domain.repository.JudgeLanguageLimitRepository;
 import com.bluenet.web.domain.repository.JudgeProblemConfigRepository;
 import com.bluenet.web.domain.repository.JudgeStandardSolutionRepository;
@@ -32,6 +37,8 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
@@ -55,6 +62,8 @@ class JudgeProblemConfigAdminServiceImplTest {
     private JudgeTestcaseConfigRepository judgeTestcaseConfigRepository;
     @Mock
     private JudgeLanguageLimitRepository judgeLanguageLimitRepository;
+    @Mock
+    private AlgorithmProblemRepository algorithmProblemRepository;
 
     private JudgeProblemConfigAdminServiceImpl service;
 
@@ -67,12 +76,21 @@ class JudgeProblemConfigAdminServiceImplTest {
                 judgeProblemConfigRepository,
                 judgeStandardSolutionRepository,
                 judgeTestcaseConfigRepository,
-                judgeLanguageLimitRepository);
+                judgeLanguageLimitRepository,
+                algorithmProblemRepository,
+                new AlgorithmProblemPolicy());
+        AlgorithmProblem problem = AlgorithmProblem.create(
+                "A+B",
+                AlgorithmProblemTest.validContent(),
+                AlgorithmProblemScope.PRIVATE,
+                null,
+                1L);
+        lenient().when(algorithmProblemRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(problem));
     }
 
     @Test
-    @DisplayName("findByQuestionId: 应组装题目语言资源限制")
-    void findByQuestionId_shouldIncludeLanguageLimits() {
+    @DisplayName("findByProblemId: 应组装题目语言资源限制")
+    void findByProblemId_shouldIncludeLanguageLimits() {
         JudgeProblemConfig config = config();
         LocalDateTime confirmedAt = LocalDateTime.of(2026, 1, 2, 3, 4, 5);
         JudgeLanguageLimit limit = JudgeLanguageLimit.reconstruct(
@@ -85,12 +103,12 @@ class JudgeProblemConfigAdminServiceImplTest {
                 true,
                 confirmedAt,
                 2L);
-        when(judgeProblemConfigRepository.findByQuestionId(1L)).thenReturn(Optional.of(config));
+        when(judgeProblemConfigRepository.findByProblemId(1L)).thenReturn(Optional.of(config));
         when(judgeStandardSolutionRepository.findByConfigId(2L)).thenReturn(List.of());
         when(judgeTestcaseConfigRepository.findByConfigId(2L)).thenReturn(List.of());
-        when(judgeLanguageLimitRepository.findByQuestionId(1L)).thenReturn(List.of(limit));
+        when(judgeLanguageLimitRepository.findByProblemId(1L)).thenReturn(List.of(limit));
 
-        Optional<JudgeProblemConfigResult> result = service.findByQuestionId(1L);
+        Optional<JudgeProblemConfigResult> result = service.findByProblemId(1L);
 
         assertThat(result).isPresent();
         assertThat(result.orElseThrow().languageLimits()).singleElement().satisfies(item -> {
@@ -104,11 +122,11 @@ class JudgeProblemConfigAdminServiceImplTest {
     }
 
     @Test
-    @DisplayName("findByQuestionId: 配置不存在时仍返回空 Optional")
-    void findByQuestionId_whenConfigMissing_shouldReturnEmpty() {
-        when(judgeProblemConfigRepository.findByQuestionId(1L)).thenReturn(Optional.empty());
+    @DisplayName("findByProblemId: 配置不存在时仍返回空 Optional")
+    void findByProblemId_whenConfigMissing_shouldReturnEmpty() {
+        when(judgeProblemConfigRepository.findByProblemId(1L)).thenReturn(Optional.empty());
 
-        assertThat(service.findByQuestionId(1L)).isEmpty();
+        assertThat(service.findByProblemId(1L)).isEmpty();
         verifyNoInteractions(judgeLanguageLimitRepository);
     }
 
@@ -213,9 +231,9 @@ class JudgeProblemConfigAdminServiceImplTest {
     }
 
     private void stubResultAssembly() {
-        when(judgeProblemConfigRepository.findByQuestionId(1L)).thenReturn(Optional.of(storedConfig()));
+        when(judgeProblemConfigRepository.findByProblemId(1L)).thenReturn(Optional.of(storedConfig()));
         stubStoredChildren();
-        when(judgeLanguageLimitRepository.findByQuestionId(1L)).thenReturn(List.of());
+        when(judgeLanguageLimitRepository.findByProblemId(1L)).thenReturn(List.of());
     }
 
     private JudgeProblemConfig capturedUpsertedConfig() {
@@ -255,14 +273,51 @@ class JudgeProblemConfigAdminServiceImplTest {
     }
 
     @Test
+    @DisplayName("upsert: READY 引用题应拒绝且不得写资产")
+    void upsert_readyReferencedProblem_shouldReject() {
+        when(judgeProblemConfigRepository.findByProblemId(1L)).thenReturn(Optional.of(storedConfig()));
+        when(algorithmProblemRepository.countReferences(1L)).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.upsert(1L, command(GENERATOR_SOURCE)))
+                .isInstanceOf(com.bluenet.web.domain.exception.DataConflict.class);
+        verifyNoInteractions(judgeAssetStorage);
+    }
+
+    @Test
+    @DisplayName("requestGeneration: READY 引用题应拒绝")
+    void requestGeneration_readyReferencedProblem_shouldReject() {
+        when(judgeProblemConfigRepository.findByProblemId(1L)).thenReturn(Optional.of(storedConfig()));
+        when(algorithmProblemRepository.countReferences(1L)).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.requestGeneration(1L))
+                .isInstanceOf(com.bluenet.web.domain.exception.DataConflict.class);
+        verifyNoInteractions(testDataGenerationPublisher);
+    }
+
+    @Test
+    @DisplayName("confirmLanguageLimit: READY 引用题应拒绝")
+    void confirmLanguageLimit_readyReferencedProblem_shouldReject() {
+        when(judgeProblemConfigRepository.findByProblemId(1L)).thenReturn(Optional.of(storedConfig()));
+        when(algorithmProblemRepository.countReferences(1L)).thenReturn(1L);
+
+        assertThatThrownBy(
+                () -> service.confirmLanguageLimit(
+                        1L,
+                        "python",
+                        new JudgeProblemConfigCommands.ConfirmLanguageLimitCommand(1000, 65536, 1024)))
+                                .isInstanceOf(com.bluenet.web.domain.exception.DataConflict.class);
+        verify(judgeLanguageLimitRepository, never()).upsertConfirmedLimit(any());
+    }
+
+    @Test
     @DisplayName("upsert: 首次保存应写入草稿状态")
     void upsert_whenConfigMissing_shouldInsertAsDraft() {
-        when(judgeProblemConfigRepository.findByQuestionId(1L))
+        when(judgeProblemConfigRepository.findByProblemId(1L))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(storedConfig()));
         when(judgeProblemConfigRepository.upsertCurrentConfig(any())).thenReturn(2L);
         stubStoredChildren();
-        when(judgeLanguageLimitRepository.findByQuestionId(1L)).thenReturn(List.of());
+        when(judgeLanguageLimitRepository.findByProblemId(1L)).thenReturn(List.of());
 
         service.upsert(1L, command(GENERATOR_SOURCE));
 

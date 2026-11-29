@@ -18,7 +18,7 @@ public class GeneratedTestCaseWrite {
     /** 判题配置主键。 */
     private Long configId;
     /** 算法题目主键。 */
-    private Long questionId;
+    private Long problemId;
     /** 测试用例序号。 */
     private Integer caseNo;
     /** 测试用例分类。 */

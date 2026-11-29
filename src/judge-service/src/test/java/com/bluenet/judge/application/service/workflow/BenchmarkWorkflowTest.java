@@ -182,7 +182,7 @@ class BenchmarkWorkflowTest {
     private void stubConfigAndTestcases() {
         JudgeProblemConfigRecord config = new JudgeProblemConfigRecord();
         config.setId(CONFIG_ID);
-        config.setQuestionId(QUESTION_ID);
+        config.setProblemId(QUESTION_ID);
         config.setBenchmarkRepeatTimes(5);
         config.setMarginMultiplier(new BigDecimal("1.5"));
         config.setMinExtraMs(50);

@@ -26,7 +26,7 @@ public class JudgeProblemConfigDO {
     /**
      * 算法题目主键。
      */
-    private Long questionId;
+    private Long problemId;
     /**
      * 生成器语言。
      */

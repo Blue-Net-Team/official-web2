@@ -3,18 +3,18 @@ package com.bluenet.web.application.service.impl;
 import com.bluenet.web.application.result.assessment.AssessmentQuestionResult;
 import com.bluenet.web.application.result.user.UserQuestionListResult;
 import com.bluenet.web.application.command.assessment_question.AssessmentQuestionCommands;
-import com.bluenet.web.application.command.judge.JudgeProblemConfigCommands;
 import com.bluenet.web.application.service.AssessmentQuestionAppService;
+import com.bluenet.web.application.service.AlgorithmProblemAppService;
 import com.bluenet.web.application.service.AssessmentSessionAppService;
-import com.bluenet.web.application.service.JudgeProblemConfigAdminService;
 import com.bluenet.web.application.command.assessment_session.AssessmentSessionCommands;
 import com.bluenet.web.application.result.assessment.AssessmentSessionResult;
-import com.bluenet.web.application.result.judge.JudgeProblemConfigResult;
 import com.bluenet.web.domain.exception.BadRequest;
 import com.bluenet.web.domain.exception.DataConflict;
 import com.bluenet.web.domain.exception.DataNotFound;
 import com.bluenet.web.domain.exception.Unauthorized;
+import com.bluenet.web.domain.model.entity.AlgorithmProblem;
 import com.bluenet.web.domain.model.entity.AssessmentQuestion;
+import com.bluenet.web.domain.model.enumerate.AlgorithmProblemScope;
 import com.bluenet.web.domain.model.enumerate.FileType;
 import com.bluenet.web.domain.model.enumerate.QuestionType;
 import com.bluenet.web.domain.model.enumerate.RoleType;
@@ -22,8 +22,10 @@ import com.bluenet.web.domain.model.entity.AssessmentTime;
 import com.bluenet.web.domain.model.entity.File;
 import com.bluenet.web.domain.model.entity.JudgeProblemConfig;
 import com.bluenet.web.domain.model.entity.User;
+import com.bluenet.web.domain.model.policy.AlgorithmProblemPolicy;
 import com.bluenet.web.domain.model.vo.question_content.AlgorithmContent;
 import com.bluenet.web.domain.model.vo.question_content.QuestionContent;
+import com.bluenet.web.domain.repository.AlgorithmProblemRepository;
 import com.bluenet.web.domain.repository.AssessmentAnswerRepository;
 import com.bluenet.web.domain.repository.AssessmentQuestionRepository;
 import com.bluenet.web.domain.repository.AssessmentTimeRepository;
@@ -35,7 +37,6 @@ import com.bluenet.web.application.policy.AssessmentQuestionClonePolicy;
 import com.bluenet.web.domain.util.GradeCalculator;
 import com.bluenet.web.domain.util.TestcaseTextSanitizer;
 import com.bluenet.web.infrastructure.security.principal.RoleTypeResolver;
-import com.bluenet.web.infrastructure.storage.JudgeAssetStorage;
 import com.bluenet.web.infrastructure.adapter.LoginContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -44,7 +45,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -71,11 +71,12 @@ public class AssessmentQuestionAppServiceImpl implements AssessmentQuestionAppSe
     private final RoleTypeResolver roleTypeResolver;
     private final FileRepository fileRepository;
     private final JudgeProblemConfigRepository judgeProblemConfigRepository;
-    private final JudgeAssetStorage judgeAssetStorage;
     private final AssessmentDecisionDomainService assessmentDecisionDomainService;
     private final UserRepository userRepository;
     private final AssessmentQuestionClonePolicy assessmentQuestionClonePolicy;
-    private final JudgeProblemConfigAdminService judgeProblemConfigAdminService;
+    private final AlgorithmProblemRepository algorithmProblemRepository;
+    private final AlgorithmProblemAppService algorithmProblemAppService;
+    private final AlgorithmProblemPolicy algorithmProblemPolicy;
 
     /**
      * 创建考题。
@@ -94,6 +95,9 @@ public class AssessmentQuestionAppServiceImpl implements AssessmentQuestionAppSe
     @Override
     @Transactional
     public AssessmentQuestionResult createQuestion(AssessmentQuestionCommands.CreateAssessmentQuestionCommand command) {
+        if (command.questionType() == QuestionType.ALGORITHM) {
+            throw new BadRequest("算法题请使用 REFERENCE、NEW 或 FORK 创建模式");
+        }
         AssessmentTime time = assessmentTimeRepository.findById(command.assessmentTimeId())
                 .orElseThrow(() -> new IllegalArgumentException("考核时间不存在"));
 
@@ -114,6 +118,59 @@ public class AssessmentQuestionAppServiceImpl implements AssessmentQuestionAppSe
                 command.attachmentId(),
                 command.score());
 
+        assessmentQuestionRepository.save(entity);
+        return toResult(entity, null);
+    }
+
+    @Override
+    @Transactional
+    public AssessmentQuestionResult createAlgorithmQuestion(
+            Long userId, AssessmentQuestionCommands.CreateAssessmentQuestionCommand command) {
+        if (command.questionType() != QuestionType.ALGORITHM) {
+            throw new BadRequest("仅算法题支持该创建模式");
+        }
+        assessmentTimeRepository.findById(command.assessmentTimeId())
+                .orElseThrow(() -> new IllegalArgumentException("考核时间不存在"));
+        assessmentQuestionRepository.findByTimeIdAndQuestionNo(command.assessmentTimeId(), command.questionNo())
+                .ifPresent(q -> {
+                    throw new DataConflict("该考核时间下题号 " + command.questionNo() + " 已存在");
+                });
+
+        AssessmentQuestionCommands.AlgorithmSourceMode mode = command.algorithmSourceMode() == null
+                ? AssessmentQuestionCommands.AlgorithmSourceMode.NEW
+                : command.algorithmSourceMode();
+        AlgorithmProblem problem;
+        if (mode == AssessmentQuestionCommands.AlgorithmSourceMode.REFERENCE) {
+            problem = algorithmProblemRepository.findByIdForUpdate(command.algorithmProblemId())
+                    .orElseThrow(() -> new DataNotFound("算法题不存在"));
+            String status = judgeProblemConfigRepository.findByProblemId(problem.getId())
+                    .map(JudgeProblemConfig::getStatus)
+                    .orElse("DRAFT");
+            algorithmProblemPolicy.assertDirectlyReferenceable(problem, status);
+        } else if (mode == AssessmentQuestionCommands.AlgorithmSourceMode.FORK) {
+            problem = algorithmProblemRepository.findById(
+                    algorithmProblemAppService.fork(userId, command.sourceProblemId(), command.problemScope()).id())
+                    .orElseThrow(() -> new DataNotFound("派生算法题不存在"));
+        } else {
+            if (!(command.content()instanceof AlgorithmContent content)) {
+                throw new BadRequest("算法题内容不能为空");
+            }
+            normalizeQuestionContent(content);
+            validateQuestionContent(QuestionType.ALGORITHM, content);
+            AlgorithmProblemScope scope = command.problemScope() == null
+                    ? AlgorithmProblemScope.PRIVATE
+                    : command.problemScope();
+            problem = AlgorithmProblem.create(command.title(), content, scope, null, userId);
+            algorithmProblemRepository.save(problem);
+        }
+
+        AssessmentQuestion entity = AssessmentQuestion.createAlgorithm(
+                command.assessmentTimeId(),
+                command.questionNo(),
+                problem.getTitle(),
+                problem.getId(),
+                command.attachmentId(),
+                command.score());
         assessmentQuestionRepository.save(entity);
         return toResult(entity, null);
     }
@@ -144,86 +201,36 @@ public class AssessmentQuestionAppServiceImpl implements AssessmentQuestionAppSe
                     throw new DataConflict("目标考核时间下题号 " + command.targetQuestionNo() + " 已存在");
                 });
 
-        QuestionContent content = source.getContent() == null ? null : source.getContent().deepCopy();
-        normalizeQuestionContent(content);
-        validateQuestionContent(source.getQuestionType(), content);
-        AssessmentQuestion target = AssessmentQuestion.create(
-                targetTime.getId(),
-                command.targetQuestionNo(),
-                source.getQuestionType(),
-                source.getTitle(),
-                content,
-                source.getAttachmentId(),
-                source.getScore());
-        assessmentQuestionRepository.save(target);
+        AssessmentQuestion target;
         if (source.getQuestionType() == QuestionType.ALGORITHM) {
-            try {
-                cloneJudgeConfiguration(source.getId(), target.getId());
-            } catch (RuntimeException | Error ex) {
-                cleanupClonedJudgeAssets(target.getId());
-                throw ex;
-            }
+            AlgorithmProblem sourceProblem = resolveAlgorithmProblem(source);
+            Long forkId = algorithmProblemAppService.fork(
+                    userId,
+                    sourceProblem.getId(),
+                    AlgorithmProblemScope.PRIVATE).id();
+            AlgorithmProblem fork = algorithmProblemRepository.findById(forkId)
+                    .orElseThrow(() -> new DataNotFound("克隆后的算法题不存在"));
+            target = AssessmentQuestion.createAlgorithm(
+                    targetTime.getId(),
+                    command.targetQuestionNo(),
+                    fork.getTitle(),
+                    fork.getId(),
+                    source.getAttachmentId(),
+                    source.getScore());
+        } else {
+            QuestionContent content = source.getContent() == null ? null : source.getContent().deepCopy();
+            normalizeQuestionContent(content);
+            target = AssessmentQuestion.create(
+                    targetTime.getId(),
+                    command.targetQuestionNo(),
+                    source.getQuestionType(),
+                    source.getTitle(),
+                    content,
+                    source.getAttachmentId(),
+                    source.getScore());
         }
+        assessmentQuestionRepository.save(target);
         return toResult(target, null);
-    }
-
-    private void cloneJudgeConfiguration(Long sourceQuestionId, Long targetQuestionId) {
-        JudgeProblemConfigResult sourceConfig = judgeProblemConfigAdminService
-                .findByQuestionId(sourceQuestionId)
-                .orElse(null);
-        if (sourceConfig == null) {
-            return;
-        }
-        validateCloneSources(sourceConfig);
-
-        List<JudgeProblemConfigCommands.StandardSolutionCommand> solutions = sourceConfig.standardSolutions()
-                .stream()
-                .map(
-                        solution -> new JudgeProblemConfigCommands.StandardSolutionCommand(
-                                solution.language(), solution.source(), solution.primarySolution()))
-                .toList();
-        List<JudgeProblemConfigCommands.TestcaseConfigCommand> testcases = sourceConfig.testcases()
-                .stream()
-                .map(
-                        testcase -> new JudgeProblemConfigCommands.TestcaseConfigCommand(
-                                testcase.caseNo(),
-                                testcase.category(),
-                                testcase.generatorArgs(),
-                                testcase.weight(),
-                                testcase.hidden(),
-                                testcase.sample(),
-                                testcase.description()))
-                .toList();
-        judgeProblemConfigAdminService.upsert(
-                targetQuestionId,
-                new JudgeProblemConfigCommands.UpsertCommand(
-                        sourceConfig.generatorLanguage(),
-                        sourceConfig.generatorSource(),
-                        sourceConfig.primaryStandardLanguage(),
-                        sourceConfig.benchmarkRepeatTimes(),
-                        BigDecimal.valueOf(sourceConfig.marginMultiplier()),
-                        sourceConfig.minExtraMs(),
-                        sourceConfig.roundToMs(),
-                        solutions,
-                        testcases));
-    }
-
-    private void validateCloneSources(JudgeProblemConfigResult sourceConfig) {
-        if (!hasText(sourceConfig.generatorSource())) {
-            throw new IllegalStateException("源算法题 generator 源码缺失，无法克隆");
-        }
-        if (sourceConfig.standardSolutions() == null || sourceConfig.standardSolutions().isEmpty()
-                || sourceConfig.standardSolutions().stream().anyMatch(solution -> !hasText(solution.source()))) {
-            throw new IllegalStateException("源算法题标准解源码缺失，无法克隆");
-        }
-    }
-
-    private void cleanupClonedJudgeAssets(Long targetQuestionId) {
-        try {
-            judgeAssetStorage.deleteByPrefix("questions/" + targetQuestionId + "/current/");
-        } catch (Exception cleanupError) {
-            log.warn("清理克隆失败的判题资产失败，questionId={}", targetQuestionId, cleanupError);
-        }
     }
 
     /**
@@ -249,8 +256,17 @@ public class AssessmentQuestionAppServiceImpl implements AssessmentQuestionAppSe
         QuestionType questionType = command.questionType() != null
                 ? command.questionType()
                 : existing.getQuestionType();
+        if (questionType != existing.getQuestionType()) {
+            throw new BadRequest("不允许在编辑时切换题型，请新建考题");
+        }
+
+        if (existing.getQuestionType() == QuestionType.ALGORITHM) {
+            updateAlgorithmQuestion(existing, command);
+        }
         normalizeQuestionContent(command.content());
-        validateQuestionContent(questionType, command.content());
+        if (existing.getQuestionType() != QuestionType.ALGORITHM) {
+            validateQuestionContent(questionType, command.content());
+        }
 
         if (command.questionNo() != null) {
             assessmentQuestionRepository.findByTimeIdAndQuestionNo(existing.getAssessmentTimeId(), command.questionNo())
@@ -264,8 +280,8 @@ public class AssessmentQuestionAppServiceImpl implements AssessmentQuestionAppSe
         existing.update(
                 command.questionNo(),
                 command.questionType(),
-                command.title(),
-                command.content(),
+                existing.getQuestionType() == QuestionType.ALGORITHM ? existing.getTitle() : command.title(),
+                existing.getQuestionType() == QuestionType.ALGORITHM ? null : command.content(),
                 command.attachmentId(),
                 command.score());
 
@@ -291,45 +307,34 @@ public class AssessmentQuestionAppServiceImpl implements AssessmentQuestionAppSe
         AssessmentQuestion existing = assessmentQuestionRepository.findById(id)
                 .orElseThrow(() -> new DataNotFound("考题不存在，ID: " + id));
 
-        if (existing.getQuestionType() == QuestionType.ALGORITHM) {
-            judgeProblemConfigRepository.findByQuestionId(id)
-                    .ifPresent(config -> {
-                        deleteJudgeAssets(config);
-                        judgeProblemConfigRepository.deleteByQuestionId(id);
-                        log.info("delete judge problem config for questionId={}", id);
-                    });
-        }
-
         assessmentQuestionRepository.deleteById(id);
         log.info("delete question success id {}", id);
     }
 
-    private void deleteJudgeAssets(JudgeProblemConfig config) {
-        Long questionId = config.getQuestionId();
-
-        try {
-            judgeAssetStorage.deleteByPrefix("questions/" + questionId + "/current/generator/");
-        } catch (Exception ex) {
-            log.warn("删除 generator OSS 对象失败，questionId={}", questionId, ex);
+    private void updateAlgorithmQuestion(
+            AssessmentQuestion question,
+            AssessmentQuestionCommands.UpdateAssessmentQuestionCommand command) {
+        if (command.title() == null && command.content() == null) {
+            return;
         }
-
-        try {
-            judgeAssetStorage.deleteByPrefix("questions/" + questionId + "/current/manifest/");
-        } catch (Exception ex) {
-            log.warn("删除 manifest OSS 对象失败，questionId={}", questionId, ex);
+        AlgorithmProblem problem = algorithmProblemRepository.findByIdForUpdate(question.getAlgorithmProblemId())
+                .orElseThrow(() -> new DataNotFound("考核关联的算法题不存在"));
+        String status = judgeProblemConfigRepository.findByProblemId(problem.getId())
+                .map(JudgeProblemConfig::getStatus)
+                .orElse("DRAFT");
+        algorithmProblemPolicy
+                .assertEditable(problem, status, algorithmProblemRepository.countReferences(problem.getId()));
+        AlgorithmContent content = command.content() == null
+                ? problem.getContent()
+                : command.content()instanceof AlgorithmContent algorithmContent ? algorithmContent : null;
+        if (content == null) {
+            throw new BadRequest("算法题内容类型无效");
         }
-
-        try {
-            judgeAssetStorage.deleteByPrefix("questions/" + questionId + "/current/standard/");
-        } catch (Exception ex) {
-            log.warn("删除标准解 OSS 对象失败，questionId={}", questionId, ex);
-        }
-
-        try {
-            judgeAssetStorage.deleteByPrefix("questions/" + questionId + "/current/testcases/");
-        } catch (Exception ex) {
-            log.warn("删除测试数据 OSS 对象失败，questionId={}", questionId, ex);
-        }
+        normalizeQuestionContent(content);
+        validateQuestionContent(QuestionType.ALGORITHM, content);
+        problem.updateContent(command.title() == null ? problem.getTitle() : command.title(), content);
+        algorithmProblemRepository.save(problem);
+        question.setTitle(problem.getTitle());
     }
 
     /**
@@ -494,7 +499,11 @@ public class AssessmentQuestionAppServiceImpl implements AssessmentQuestionAppSe
         }
 
         AssessmentQuestion sanitized = sanitizeQuestionForUser(entity);
-        return toResult(sanitized, null);
+        AssessmentQuestionResult result = toResult(sanitized, null);
+        if (result.content() != null) {
+            result.content().sanitizeForUser();
+        }
+        return result;
     }
 
     /**
@@ -628,16 +637,26 @@ public class AssessmentQuestionAppServiceImpl implements AssessmentQuestionAppSe
     }
 
     private AssessmentQuestionResult toResult(AssessmentQuestion entity, Boolean answered) {
+        AlgorithmProblem problem = resolveAlgorithmProblem(entity);
         return new AssessmentQuestionResult(
                 entity.getId(),
                 entity.getAssessmentTimeId(),
                 entity.getQuestionNo(),
                 entity.getQuestionType(),
-                entity.getTitle(),
-                entity.getContent(),
+                problem == null ? entity.getTitle() : problem.getTitle(),
+                problem == null ? entity.getContent() : problem.getContent(),
                 entity.getAttachmentId(),
                 entity.getScore(),
-                answered);
+                answered,
+                entity.getAlgorithmProblemId());
+    }
+
+    private AlgorithmProblem resolveAlgorithmProblem(AssessmentQuestion entity) {
+        if (entity.getQuestionType() != QuestionType.ALGORITHM) {
+            return null;
+        }
+        return algorithmProblemRepository.findById(entity.getAlgorithmProblemId())
+                .orElseThrow(() -> new DataNotFound("考核关联的算法题不存在，ID: " + entity.getAlgorithmProblemId()));
     }
 
     private AssessmentQuestionResult toResultForUser(AssessmentQuestion entity, Boolean answered) {
@@ -650,7 +669,8 @@ public class AssessmentQuestionAppServiceImpl implements AssessmentQuestionAppSe
                 null,
                 entity.getAttachmentId(),
                 entity.getScore(),
-                answered);
+                answered,
+                entity.getAlgorithmProblemId());
     }
 
     private boolean hasText(String value) {

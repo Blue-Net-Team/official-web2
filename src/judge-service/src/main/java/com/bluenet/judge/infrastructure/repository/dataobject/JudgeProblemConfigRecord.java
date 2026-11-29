@@ -14,7 +14,7 @@ public class JudgeProblemConfigRecord {
     /** 判题配置主键。 */
     private Long id;
     /** 算法题目主键。 */
-    private Long questionId;
+    private Long problemId;
     /** generator 源码语言。 */
     private String generatorLanguage;
     /** generator 对象键。 */

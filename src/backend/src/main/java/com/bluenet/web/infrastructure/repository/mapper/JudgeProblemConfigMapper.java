@@ -19,20 +19,20 @@ public interface JudgeProblemConfigMapper extends BaseMapper<JudgeProblemConfigD
     /**
      * 根据题目查询当前判题配置。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @return 当前判题配置；不存在时为 null。
      */
-    JudgeProblemConfigDO selectByQuestionId(@Param("questionId") Long questionId);
+    JudgeProblemConfigDO selectByProblemId(@Param("problemId") Long problemId);
 
     /**
      * 根据题目查询当前判题配置主键。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @return 当前判题配置主键；不存在时为 null。
      */
-    Long selectIdByQuestionId(@Param("questionId") Long questionId);
+    Long selectIdByProblemId(@Param("problemId") Long problemId);
 
     /**
      * 更新当前配置的 manifest 对象信息。
@@ -71,9 +71,9 @@ public interface JudgeProblemConfigMapper extends BaseMapper<JudgeProblemConfigD
     /**
      * 根据题目删除判题配置及其级联子表记录。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @return 无返回值。
      */
-    void deleteByQuestionId(@Param("questionId") Long questionId);
+    void deleteByProblemId(@Param("problemId") Long problemId);
 }

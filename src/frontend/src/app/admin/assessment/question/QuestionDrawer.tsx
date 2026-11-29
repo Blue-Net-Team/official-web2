@@ -48,6 +48,8 @@ import type {
   UpsertJudgeProblemConfigRequestDTO,
 } from '@/apis/schema/assessment.dto'
 import { adminAssessmentQuestionService } from '@/apis/services/admin-assessment-question.service'
+import { adminAlgorithmProblemService } from '@/apis/services/admin-algorithm-problem.service'
+import type { AlgorithmProblemDTO } from '@/apis/schema/algorithm-problem.dto'
 import { adminJudgeProblemConfigService } from '@/apis/services/admin-judge-problem-config.service'
 import { AxiosError } from 'axios'
 import { isPresignedUploadApiError, usePresignedUpload } from '@/hooks/usePresignedUpload'
@@ -62,6 +64,7 @@ import {
 import CodeEditor from '@/components/CodeEditor'
 import type { CodeEditorProps } from '@/components/CodeEditor'
 import { formatTime, QUESTION_TYPE_LABELS } from '@/app/admin/assessment/judge/shared'
+import AlgorithmSourceFields from './AlgorithmSourceFields'
 
 export type DrawerMode = 'view' | 'edit' | 'create'
 export { QUESTION_TYPE_LABELS }
@@ -84,6 +87,8 @@ interface QuestionDrawerProps {
   onSuccess: () => void
   onDelete: (item: AssessmentQuestionDTO) => void
   onEdit: () => void
+  /** 题库模式：直接以 AlgorithmProblem 为编辑主体。 */
+  problemMode?: boolean
 }
 
 interface JudgeStandardSolutionForm {
@@ -137,6 +142,9 @@ interface FormValues {
   confirmTimeLimitMs: number | null
   confirmMemoryLimitKb: number | null
   confirmOutputLimitKb: number | null
+  algorithmSourceMode: 'REFERENCE' | 'NEW' | 'FORK'
+  sourceProblemId?: number
+  problemScope: 'PRIVATE' | 'BANK'
 }
 
 /** QuestionType enum → 后端 Jackson @JsonSubTypes 小写 name */
@@ -225,6 +233,8 @@ const DEFAULT_FORM_VALUES: FormValues = {
   confirmTimeLimitMs: null,
   confirmMemoryLimitKb: null,
   confirmOutputLimitKb: 1024,
+  algorithmSourceMode: 'NEW',
+  problemScope: 'PRIVATE',
 }
 
 const DEFAULT_GENERATOR_ARGS = '{\n  "n": 10\n}'
@@ -251,6 +261,22 @@ function parseStarterCodeTemplates(starterCode: unknown): FormValues['starterCod
     language: language as ProgrammingLanguage,
     code,
   }))
+}
+
+function problemToQuestion(problem: AlgorithmProblemDTO): AssessmentQuestionDTO {
+  return {
+    id: problem.id,
+    algorithmProblemId: problem.id,
+    assessmentTimeId: 0,
+    questionNo: 1,
+    questionType: 'ALGORITHM',
+    title: problem.title,
+    content: problem.content,
+    attachmentId: null,
+    score: 0,
+    answered: null,
+    referenceCount: problem.referenceCount,
+  }
 }
 
 /** correctAnswer 在表单中存的是选项索引(number)，提交时转为选项文本。 */
@@ -445,6 +471,7 @@ export default function QuestionDrawer({
   onSuccess,
   onDelete,
   onEdit,
+  problemMode = false,
 }: QuestionDrawerProps) {
   const { message: messageApi } = App.useApp()
   const [form] = Form.useForm<FormValues>()
@@ -469,6 +496,24 @@ export default function QuestionDrawer({
 
   const isViewMode = mode === 'view'
   const isCreateMode = mode === 'create'
+  const algorithmSourceModeValue = Form.useWatch('algorithmSourceMode', form)
+  const isReferenceCreation = isCreateMode && algorithmSourceModeValue === 'REFERENCE'
+  const isAlgorithmReadOnly = Boolean(
+    isReferenceCreation ||
+    (!isCreateMode &&
+      question?.questionType === 'ALGORITHM' &&
+      judgeConfig?.status === 'READY' &&
+      (problemMode ? (question.referenceCount ?? 0) > 0 : true))
+  )
+  const currentAlgorithmId = question ? (question.algorithmProblemId ?? question.id) : null
+  const getJudgeConfig = (id: number) =>
+    problemMode
+      ? adminJudgeProblemConfigService.getProblem(id)
+      : adminJudgeProblemConfigService.get(id)
+  const upsertJudgeConfig = (id: number, payload: UpsertJudgeProblemConfigRequestDTO) =>
+    problemMode
+      ? adminJudgeProblemConfigService.upsertProblem(id, payload)
+      : adminJudgeProblemConfigService.upsert(id, payload)
 
   /**
    * 把抽屉 body 的滚动位置复位到顶部。
@@ -537,7 +582,10 @@ export default function QuestionDrawer({
     setJudgeConfig(null)
 
     if (isCreateMode) {
-      form.setFieldsValue(DEFAULT_FORM_VALUES)
+      form.setFieldsValue({
+        ...DEFAULT_FORM_VALUES,
+        questionType: problemMode ? 'ALGORITHM' : DEFAULT_FORM_VALUES.questionType,
+      })
     } else if (question) {
       const contentFields = parseContentToForm(question.content, question.questionType)
       form.setFieldsValue({
@@ -554,12 +602,11 @@ export default function QuestionDrawer({
 
   // Load algorithm judge config after the base question has been loaded.
   useEffect(() => {
-    if (!open || !question || question.questionType !== 'ALGORITHM') return
+    if (!open || !question || question.questionType !== 'ALGORITHM' || !currentAlgorithmId) return
 
     let cancelled = false
     setJudgeConfigLoading(true)
-    adminJudgeProblemConfigService
-      .get(question.id)
+    getJudgeConfig(currentAlgorithmId)
       .then((res) => {
         if (cancelled) return
         if (res.code >= 400 || !res.data) {
@@ -580,7 +627,7 @@ export default function QuestionDrawer({
     return () => {
       cancelled = true
     }
-  }, [open, question, form, applyLanguageLimitForm])
+  }, [open, question, form, applyLanguageLimitForm, currentAlgorithmId, problemMode])
 
   // Reset content fields when type changes.
   useEffect(() => {
@@ -621,7 +668,7 @@ export default function QuestionDrawer({
   const refreshJudgeConfig = async (questionId: number) => {
     setJudgeConfigLoading(true)
     try {
-      const res = await adminJudgeProblemConfigService.get(questionId)
+      const res = await getJudgeConfig(questionId)
       if (res.code >= 400 || !res.data) {
         setJudgeConfig(null)
         return
@@ -635,18 +682,42 @@ export default function QuestionDrawer({
   }
 
   const saveQuestion = async (values: FormValues) => {
-    if (!assessmentTimeId) return null
+    if (!problemMode && !assessmentTimeId) return null
     const content = buildContentFromForm(values)
+
+    if (problemMode) {
+      if (isAlgorithmReadOnly) return question
+      if (!content || content.type !== 'algorithm') return null
+      if (isCreateMode) {
+        const res = await adminAlgorithmProblemService.create({
+          title: values.title,
+          content,
+          scope: values.problemScope,
+        })
+        return res.data ? problemToQuestion(res.data) : null
+      }
+      if (!question) return null
+      const res = await adminAlgorithmProblemService.update(currentAlgorithmId!, {
+        title: values.title,
+        content,
+      })
+      return res.data ? problemToQuestion(res.data) : question
+    }
 
     if (isCreateMode) {
       const payload: CreateQuestionRequestDTO = {
-        assessmentTimeId,
+        assessmentTimeId: assessmentTimeId!,
         questionNo: values.questionNo,
         questionType: values.questionType,
         title: values.title,
         score: values.score,
         content,
         attachmentId: values.attachmentId || null,
+        algorithmSourceMode: values.algorithmSourceMode,
+        algorithmProblemId:
+          values.algorithmSourceMode === 'REFERENCE' ? values.sourceProblemId : undefined,
+        sourceProblemId: values.algorithmSourceMode === 'FORK' ? values.sourceProblemId : undefined,
+        problemScope: values.problemScope,
       }
       const res = await adminAssessmentQuestionService.create(payload)
       return res.data || null
@@ -656,9 +727,9 @@ export default function QuestionDrawer({
     const payload: UpdateQuestionRequestDTO = {
       questionNo: values.questionNo,
       questionType: values.questionType,
-      title: values.title,
+      title: isAlgorithmReadOnly ? undefined : values.title,
       score: values.score,
-      content,
+      content: isAlgorithmReadOnly ? undefined : content,
       attachmentId: values.attachmentId || null,
     }
     const res = await adminAssessmentQuestionService.update(question.id, payload)
@@ -670,7 +741,7 @@ export default function QuestionDrawer({
     values: FormValues,
     requireConfig: boolean
   ) => {
-    if (values.questionType !== 'ALGORITHM') return
+    if (values.questionType !== 'ALGORITHM' || isAlgorithmReadOnly) return
 
     if (!shouldUpsertJudgeConfig(values)) {
       if (requireConfig && !judgeConfig) {
@@ -680,7 +751,10 @@ export default function QuestionDrawer({
     }
 
     const payload = buildJudgeConfigRequest(values)
-    const res = await adminJudgeProblemConfigService.upsert(savedQuestion.id, payload)
+    const res = await upsertJudgeConfig(
+      savedQuestion.algorithmProblemId ?? savedQuestion.id,
+      payload
+    )
     if (res.data) {
       setJudgeConfig(res.data)
       form.setFieldsValue(parseJudgeConfigToForm(res.data))
@@ -696,8 +770,14 @@ export default function QuestionDrawer({
 
       await saveJudgeConfigIfNeeded(savedQuestion, values, generateAfterSave)
       if (generateAfterSave && values.questionType === 'ALGORITHM') {
-        await adminJudgeProblemConfigService.requestGeneration(savedQuestion.id)
-        await refreshJudgeConfig(savedQuestion.id)
+        if (problemMode) {
+          await adminJudgeProblemConfigService.requestProblemGeneration(
+            savedQuestion.algorithmProblemId ?? savedQuestion.id
+          )
+        } else {
+          await adminJudgeProblemConfigService.requestGeneration(savedQuestion.id)
+        }
+        await refreshJudgeConfig(savedQuestion.algorithmProblemId ?? savedQuestion.id)
         messageApi.success('已保存并提交测试数据生成任务')
       } else {
         messageApi.success(isCreateMode ? '创建成功' : '更新成功')
@@ -730,17 +810,27 @@ export default function QuestionDrawer({
       ) {
         throw new Error('请填写完整的资源限制')
       }
-      await adminJudgeProblemConfigService.confirmLanguageLimit(
-        question.id,
-        values.confirmLanguage,
-        {
-          timeLimitMs: values.confirmTimeLimitMs,
-          memoryLimitKb: values.confirmMemoryLimitKb,
-          outputLimitKb: values.confirmOutputLimitKb,
-        }
-      )
+      await (problemMode
+        ? adminJudgeProblemConfigService.confirmProblemLanguageLimit(
+            currentAlgorithmId!,
+            values.confirmLanguage,
+            {
+              timeLimitMs: values.confirmTimeLimitMs,
+              memoryLimitKb: values.confirmMemoryLimitKb,
+              outputLimitKb: values.confirmOutputLimitKb,
+            }
+          )
+        : adminJudgeProblemConfigService.confirmLanguageLimit(
+            currentAlgorithmId!,
+            values.confirmLanguage,
+            {
+              timeLimitMs: values.confirmTimeLimitMs,
+              memoryLimitKb: values.confirmMemoryLimitKb,
+              outputLimitKb: values.confirmOutputLimitKb,
+            }
+          ))
       messageApi.success('资源限制已确认')
-      await refreshJudgeConfig(question.id)
+      await refreshJudgeConfig(currentAlgorithmId!)
     } catch (err: unknown) {
       if (err && typeof err === 'object' && 'errorFields' in err) return
       if (err instanceof Error && !(err instanceof AxiosError)) {
@@ -1004,7 +1094,7 @@ export default function QuestionDrawer({
           <>
             <div className="flex items-center justify-between mb-2">
               <span className="text-white/50 text-sm">语言模板</span>
-              {!isViewMode && (
+              {!isAlgorithmReadOnly && (
                 <Button
                   type="dashed"
                   size="small"
@@ -1024,7 +1114,7 @@ export default function QuestionDrawer({
                     rules={[{ required: true, message: '请选择语言' }]}
                     className="w-44 mb-0"
                   >
-                    <Select options={PROGRAMMING_LANGUAGE_OPTIONS} disabled={isViewMode} />
+                    <Select options={PROGRAMMING_LANGUAGE_OPTIONS} disabled={isAlgorithmReadOnly} />
                   </Form.Item>
                   <Form.Item
                     name={[field.name, 'code']}
@@ -1034,12 +1124,12 @@ export default function QuestionDrawer({
                   >
                     <FormListCodeEditor
                       languageFieldPath={['starterCodeTemplates', field.name, 'language']}
-                      readOnly={isViewMode}
+                      readOnly={isAlgorithmReadOnly}
                       height={260}
                       placeholder="输入该语言的初始代码"
                     />
                   </Form.Item>
-                  {!isViewMode && (
+                  {!isAlgorithmReadOnly && (
                     <Button
                       type="text"
                       danger
@@ -1099,9 +1189,9 @@ export default function QuestionDrawer({
             刷新
           </Button>
         )}
-        {!isViewMode && <div className="ml-auto">{renderAiDraftButton()}</div>}
+        {!isAlgorithmReadOnly && <div className="ml-auto">{renderAiDraftButton()}</div>}
       </div>
-      {judgeConfig && !isViewMode && (
+      {judgeConfig && !isAlgorithmReadOnly && (
         <Alert
           className="mb-4"
           type="info"
@@ -1115,20 +1205,20 @@ export default function QuestionDrawer({
           label="Generator 语言"
           rules={[{ required: true, message: '请选择 generator 语言' }]}
         >
-          <Select options={PROGRAMMING_LANGUAGE_OPTIONS} disabled={isViewMode} />
+          <Select options={PROGRAMMING_LANGUAGE_OPTIONS} disabled={isAlgorithmReadOnly} />
         </Form.Item>
         <Form.Item
           name="primaryStandardLanguage"
           label="主标准解语言"
           rules={[{ required: true, message: '请选择主标准解语言' }]}
         >
-          <Select options={PROGRAMMING_LANGUAGE_OPTIONS} disabled={isViewMode} />
+          <Select options={PROGRAMMING_LANGUAGE_OPTIONS} disabled={isAlgorithmReadOnly} />
         </Form.Item>
       </div>
       <Form.Item name="generatorSource" label="Generator 源码">
         <CodeEditor
           language={generatorLanguage}
-          readOnly={isViewMode}
+          readOnly={isAlgorithmReadOnly}
           height={300}
           placeholder="输入用于生成测试数据的 generator 源码"
         />
@@ -1139,28 +1229,28 @@ export default function QuestionDrawer({
           label="测速次数"
           rules={[{ required: true, message: '请输入测速次数' }]}
         >
-          <InputNumber min={1} className="w-full" disabled={isViewMode} />
+          <InputNumber min={1} className="w-full" disabled={isAlgorithmReadOnly} />
         </Form.Item>
         <Form.Item
           name="marginMultiplier"
           label="限时倍率"
           rules={[{ required: true, message: '请输入限时倍率' }]}
         >
-          <InputNumber min={1} step={0.1} className="w-full" disabled={isViewMode} />
+          <InputNumber min={1} step={0.1} className="w-full" disabled={isAlgorithmReadOnly} />
         </Form.Item>
         <Form.Item
           name="minExtraMs"
           label="最小额外毫秒"
           rules={[{ required: true, message: '请输入最小额外毫秒' }]}
         >
-          <InputNumber min={0} className="w-full" disabled={isViewMode} />
+          <InputNumber min={0} className="w-full" disabled={isAlgorithmReadOnly} />
         </Form.Item>
         <Form.Item
           name="roundToMs"
           label="取整粒度(ms)"
           rules={[{ required: true, message: '请输入取整粒度' }]}
         >
-          <InputNumber min={1} className="w-full" disabled={isViewMode} />
+          <InputNumber min={1} className="w-full" disabled={isAlgorithmReadOnly} />
         </Form.Item>
       </div>
       <Form.List name="standardSolutions">
@@ -1168,7 +1258,7 @@ export default function QuestionDrawer({
           <>
             <div className="flex items-center justify-between mb-2">
               <span className="text-white/50 text-sm">标准解源码</span>
-              {!isViewMode && (
+              {!isAlgorithmReadOnly && (
                 <Button
                   type="dashed"
                   size="small"
@@ -1188,7 +1278,7 @@ export default function QuestionDrawer({
                     rules={[{ required: true, message: '请选择语言' }]}
                     className="w-44 mb-0"
                   >
-                    <Select options={PROGRAMMING_LANGUAGE_OPTIONS} disabled={isViewMode} />
+                    <Select options={PROGRAMMING_LANGUAGE_OPTIONS} disabled={isAlgorithmReadOnly} />
                   </Form.Item>
                   <Form.Item
                     name={[field.name, 'source']}
@@ -1197,12 +1287,12 @@ export default function QuestionDrawer({
                   >
                     <FormListCodeEditor
                       languageFieldPath={['standardSolutions', field.name, 'language']}
-                      readOnly={isViewMode}
+                      readOnly={isAlgorithmReadOnly}
                       height={260}
                       placeholder="输入该语言标准解源码"
                     />
                   </Form.Item>
-                  {!isViewMode && (
+                  {!isAlgorithmReadOnly && (
                     <Button
                       type="text"
                       danger
@@ -1222,7 +1312,7 @@ export default function QuestionDrawer({
           <>
             <div className="flex items-center justify-between mb-2">
               <span className="text-white/50 text-sm">测试用例生成配置</span>
-              {!isViewMode && (
+              {!isAlgorithmReadOnly && (
                 <Button
                   type="dashed"
                   size="small"
@@ -1252,7 +1342,7 @@ export default function QuestionDrawer({
                     rules={[{ required: true, message: '请输入序号' }]}
                     className="mb-0"
                   >
-                    <InputNumber min={1} className="w-full" disabled={isViewMode} />
+                    <InputNumber min={1} className="w-full" disabled={isAlgorithmReadOnly} />
                   </Form.Item>
                   <Form.Item
                     name={[field.name, 'category']}
@@ -1260,7 +1350,7 @@ export default function QuestionDrawer({
                     rules={[{ required: true, message: '请选择分类' }]}
                     className="mb-0"
                   >
-                    <Select options={TESTCASE_CATEGORY_OPTIONS} disabled={isViewMode} />
+                    <Select options={TESTCASE_CATEGORY_OPTIONS} disabled={isAlgorithmReadOnly} />
                   </Form.Item>
                   <Form.Item
                     name={[field.name, 'weight']}
@@ -1268,7 +1358,12 @@ export default function QuestionDrawer({
                     rules={[{ required: true, message: '请输入权重' }]}
                     className="mb-0"
                   >
-                    <InputNumber min={0} step={0.5} className="w-full" disabled={isViewMode} />
+                    <InputNumber
+                      min={0}
+                      step={0.5}
+                      className="w-full"
+                      disabled={isAlgorithmReadOnly}
+                    />
                   </Form.Item>
                   <div className="flex items-end gap-3">
                     <Form.Item
@@ -1276,16 +1371,16 @@ export default function QuestionDrawer({
                       valuePropName="checked"
                       className="mb-0"
                     >
-                      <Checkbox disabled={isViewMode}>隐藏</Checkbox>
+                      <Checkbox disabled={isAlgorithmReadOnly}>隐藏</Checkbox>
                     </Form.Item>
                     <Form.Item
                       name={[field.name, 'sample']}
                       valuePropName="checked"
                       className="mb-0"
                     >
-                      <Checkbox disabled={isViewMode}>样例</Checkbox>
+                      <Checkbox disabled={isAlgorithmReadOnly}>样例</Checkbox>
                     </Form.Item>
-                    {!isViewMode && (
+                    {!isAlgorithmReadOnly && (
                       <Button
                         type="text"
                         danger
@@ -1304,11 +1399,11 @@ export default function QuestionDrawer({
                   <Input.TextArea
                     rows={5}
                     placeholder={DEFAULT_GENERATOR_ARGS}
-                    disabled={isViewMode}
+                    disabled={isAlgorithmReadOnly}
                   />
                 </Form.Item>
                 <Form.Item name={[field.name, 'description']} label="说明" className="mb-0">
-                  <Input placeholder="说明该测试用例覆盖的场景" disabled={isViewMode} />
+                  <Input placeholder="说明该测试用例覆盖的场景" disabled={isAlgorithmReadOnly} />
                 </Form.Item>
               </div>
             ))}
@@ -1402,7 +1497,7 @@ export default function QuestionDrawer({
               </tbody>
             </table>
           </div>
-          {!isViewMode && (
+          {!isAlgorithmReadOnly && (
             <div className="mt-5">
               <div className="text-white/50 text-sm mb-2">确认正式资源限制</div>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -1494,7 +1589,7 @@ export default function QuestionDrawer({
                 <>
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-white/50 text-sm">选项列表</span>
-                    {!isViewMode && (
+                    {!isAlgorithmReadOnly && (
                       <Button
                         type="dashed"
                         size="small"
@@ -1517,10 +1612,10 @@ export default function QuestionDrawer({
                       >
                         <Input
                           placeholder={`选项 ${String.fromCharCode(65 + index)}`}
-                          disabled={isViewMode}
+                          disabled={isAlgorithmReadOnly}
                         />
                       </Form.Item>
-                      {!isViewMode && fields.length > 1 && (
+                      {!isAlgorithmReadOnly && fields.length > 1 && (
                         <Button
                           type="text"
                           danger
@@ -1534,7 +1629,7 @@ export default function QuestionDrawer({
               )}
             </Form.List>
             <Form.Item name="correctAnswer" label="正确答案">
-              <Radio.Group disabled={isViewMode}>
+              <Radio.Group disabled={isAlgorithmReadOnly}>
                 {(optionsValue || []).map(
                   (opt, index) =>
                     opt && (
@@ -1557,7 +1652,7 @@ export default function QuestionDrawer({
                 <>
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-white/50 text-sm">选项列表</span>
-                    {!isViewMode && (
+                    {!isAlgorithmReadOnly && (
                       <Button
                         type="dashed"
                         size="small"
@@ -1580,10 +1675,10 @@ export default function QuestionDrawer({
                       >
                         <Input
                           placeholder={`选项 ${String.fromCharCode(65 + index)}`}
-                          disabled={isViewMode}
+                          disabled={isAlgorithmReadOnly}
                         />
                       </Form.Item>
-                      {!isViewMode && fields.length > 1 && (
+                      {!isAlgorithmReadOnly && fields.length > 1 && (
                         <Button
                           type="text"
                           danger
@@ -1597,7 +1692,7 @@ export default function QuestionDrawer({
               )}
             </Form.List>
             <Form.Item name="correctAnswers" label="正确答案">
-              <Checkbox.Group disabled={isViewMode}>
+              <Checkbox.Group disabled={isAlgorithmReadOnly}>
                 {(optionsValue || []).map(
                   (opt, index) =>
                     opt && (
@@ -1646,7 +1741,7 @@ export default function QuestionDrawer({
    * 全程不需要 flex 高度链，也不需要 min-h 魔法下限。
    */
   const renderStatementWorkspace = (editFields: ReactNode) => {
-    if (isViewMode) return renderPreviewOnly()
+    if (isAlgorithmReadOnly) return renderPreviewOnly()
 
     const splitView = Boolean(screens.lg)
     const preview = (
@@ -1819,6 +1914,16 @@ export default function QuestionDrawer({
           </Form.Item>
         </div>
 
+        {isCreateMode && isAlgorithm && !problemMode && (
+          <AlgorithmSourceFields
+            onSelect={(problem) => {
+              form.setFieldsValue({
+                title: problem.title,
+                ...parseContentToForm(problem.content, 'ALGORITHM'),
+              })
+            }}
+          />
+        )}
         {renderContentFields()}
       </Form>
       <Modal

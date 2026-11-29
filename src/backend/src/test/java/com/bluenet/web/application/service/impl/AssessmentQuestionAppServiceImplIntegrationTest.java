@@ -8,14 +8,17 @@ import com.bluenet.web.application.service.AssessmentQuestionAppService;
 import com.bluenet.web.domain.exception.BadRequest;
 import com.bluenet.web.domain.exception.DataConflict;
 import com.bluenet.web.domain.exception.DataNotFound;
+import com.bluenet.web.domain.model.entity.AlgorithmProblem;
 import com.bluenet.web.domain.model.entity.AssessmentQuestion;
 import com.bluenet.web.domain.model.entity.AssessmentTime;
 import com.bluenet.web.domain.model.entity.File;
 import com.bluenet.web.domain.model.entity.User;
+import com.bluenet.web.domain.model.enumerate.AlgorithmProblemScope;
 import com.bluenet.web.domain.model.enumerate.Direction;
 import com.bluenet.web.domain.model.vo.question_content.AlgorithmContent;
 import com.bluenet.web.domain.model.enumerate.FileType;
 import com.bluenet.web.domain.model.enumerate.QuestionType;
+import com.bluenet.web.domain.repository.AlgorithmProblemRepository;
 import com.bluenet.web.domain.repository.AssessmentAnswerRepository;
 import com.bluenet.web.domain.repository.AssessmentQuestionRepository;
 import com.bluenet.web.domain.repository.AssessmentTimeRepository;
@@ -23,9 +26,9 @@ import com.bluenet.web.domain.repository.FileRepository;
 import com.bluenet.web.domain.repository.UserRepository;
 import com.bluenet.web.domain.service.AssessmentDecisionDomainService;
 import com.bluenet.web.infrastructure.security.principal.RoleTypeResolver;
-import io.github.ivencn.infra.security.principal.SecurityPrincipal;
 import io.github.ivencn.infra.security.principal.UserCTX;
 import com.bluenet.web.testsupport.fixture.AssessmentFixture;
+import com.bluenet.web.testsupport.fixture.SecurityContextFixture;
 import com.bluenet.web.testsupport.fixture.FileFixture;
 import com.bluenet.web.testsupport.fixture.TimeFixture;
 import com.bluenet.web.testsupport.fixture.UserFixture;
@@ -38,7 +41,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.math.BigDecimal;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -62,6 +64,9 @@ class AssessmentQuestionAppServiceImplIntegrationTest extends DBIntegrationTest 
 
     @Autowired
     private AssessmentTimeRepository assessmentTimeRepository;
+
+    @Autowired
+    private AlgorithmProblemRepository algorithmProblemRepository;
 
     @Autowired
     private AssessmentAnswerRepository assessmentAnswerRepository;
@@ -103,15 +108,12 @@ class AssessmentQuestionAppServiceImplIntegrationTest extends DBIntegrationTest 
     }
 
     private void loginAs(User user) {
-        SecurityPrincipal principal = new SecurityPrincipal(
-                user.getId(),
-                roleTypeResolver.resolve(user.getRoleId()),
-                Collections.emptySet());
-        UserCTX.setPrincipal(principal);
+        SecurityContextFixture.asCandidate(user);
     }
 
     @AfterEach
     void cleanup() {
+        SecurityContextFixture.clear();
         UserCTX.clear();
     }
 
@@ -148,7 +150,7 @@ class AssessmentQuestionAppServiceImplIntegrationTest extends DBIntegrationTest 
                 null,
                 new BigDecimal("100"));
 
-        assertThrows(IllegalArgumentException.class, () -> assessmentQuestionAppService.createQuestion(command));
+        assertThrows(BadRequest.class, () -> assessmentQuestionAppService.createAlgorithmQuestion(1L, command));
     }
 
     @Test
@@ -181,7 +183,7 @@ class AssessmentQuestionAppServiceImplIntegrationTest extends DBIntegrationTest 
                 null,
                 new BigDecimal("100"));
 
-        assertThrows(IllegalArgumentException.class, () -> assessmentQuestionAppService.createQuestion(command));
+        assertThrows(BadRequest.class, () -> assessmentQuestionAppService.createAlgorithmQuestion(1L, command));
     }
 
     @Test
@@ -190,7 +192,8 @@ class AssessmentQuestionAppServiceImplIntegrationTest extends DBIntegrationTest 
         AssessmentTime time = createTime(Direction.COMPUTER_VISION, 2024);
         AlgorithmContent content = algorithmContent("\ufeff0 12\u200b 0 3\u200b 0", "12 3 0 0 0\u200b");
 
-        AssessmentQuestionResult result = assessmentQuestionAppService.createQuestion(
+        AssessmentQuestionResult result = assessmentQuestionAppService.createAlgorithmQuestion(
+                1L,
                 new AssessmentQuestionCommands.CreateAssessmentQuestionCommand(
                         time.getId(),
                         1,
@@ -200,8 +203,8 @@ class AssessmentQuestionAppServiceImplIntegrationTest extends DBIntegrationTest 
                         null,
                         new BigDecimal("100")));
 
-        AssessmentQuestion saved = assessmentQuestionRepository.findById(result.id()).orElseThrow();
-        AlgorithmContent persisted = (AlgorithmContent) saved.getContent();
+        AlgorithmProblem saved = algorithmProblemRepository.findById(result.algorithmProblemId()).orElseThrow();
+        AlgorithmContent persisted = saved.getContent();
         assertEquals("0 12 0 3 0", persisted.getExamples().get(0).getInput());
         assertEquals("12 3 0 0 0", persisted.getExamples().get(0).getExpectedOutput());
         assertEquals("0 12 0 3 0", persisted.getRunTestCases().get(0).getInput());
@@ -217,7 +220,8 @@ class AssessmentQuestionAppServiceImplIntegrationTest extends DBIntegrationTest 
 
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
-                () -> assessmentQuestionAppService.createQuestion(
+                () -> assessmentQuestionAppService.createAlgorithmQuestion(
+                        1L,
                         new AssessmentQuestionCommands.CreateAssessmentQuestionCommand(
                                 time.getId(),
                                 1,
@@ -391,6 +395,42 @@ class AssessmentQuestionAppServiceImplIntegrationTest extends DBIntegrationTest 
         assertThrows(
                 SecurityException.class,
                 () -> assessmentQuestionAppService.listQuestionsForUser(time.getId(), 0, 10));
+    }
+
+    @Test
+    @DisplayName("getQuestionDetailForUser: 算法题正式用例不得泄露")
+    void getQuestionDetailForUser_algorithm_shouldSanitizeProblemContent() {
+        AssessmentTime time = createTime(Direction.COMPUTER_VISION, 2024);
+        User candidate = createCandidate(Direction.COMPUTER_VISION, 2024);
+        AlgorithmContent content = new AlgorithmContent();
+        content.setContent("求和");
+        content.setStarterCode(Map.of("python", "print(1)"));
+        AlgorithmContent.TestCase hidden = new AlgorithmContent.TestCase();
+        hidden.setInput("secret-input");
+        hidden.setExpectedOutput("secret-output");
+        content.setTestCases(List.of(hidden));
+        AlgorithmProblem problem = AlgorithmProblem.create(
+                "含隐藏用例",
+                content,
+                AlgorithmProblemScope.PRIVATE,
+                null,
+                1L);
+        algorithmProblemRepository.save(problem);
+        AssessmentQuestion question = AssessmentQuestion.createAlgorithm(
+                time.getId(),
+                1,
+                problem.getTitle(),
+                problem.getId(),
+                null,
+                new BigDecimal("10"));
+        assessmentQuestionRepository.save(question);
+        loginAs(candidate);
+
+        AssessmentQuestionResult result = assessmentQuestionAppService.getQuestionDetailForUser(question.getId());
+
+        AlgorithmContent returned = (AlgorithmContent) result.content();
+        assertNull(returned.getTestCases());
+        assertEquals("求和", returned.getContent());
     }
 
     @Test

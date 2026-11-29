@@ -21,7 +21,7 @@ public class JudgeProblemConfig {
     /**
      * 算法题目主键。
      */
-    private Long questionId;
+    private Long problemId;
     /**
      * 生成器语言。
      */
@@ -71,7 +71,7 @@ public class JudgeProblemConfig {
      * 新建判题配置，状态默认置为草稿。
      */
     public static JudgeProblemConfig create(
-            Long questionId,
+            Long problemId,
             String generatorLanguage,
             String generatorObjectKey,
             String generatorObjectHash,
@@ -81,7 +81,7 @@ public class JudgeProblemConfig {
             Integer minExtraMs,
             Integer roundToMs) {
         return create(
-                questionId,
+                problemId,
                 generatorLanguage,
                 generatorObjectKey,
                 generatorObjectHash,
@@ -101,7 +101,7 @@ public class JudgeProblemConfig {
      * </p>
      */
     public static JudgeProblemConfig create(
-            Long questionId,
+            Long problemId,
             String generatorLanguage,
             String generatorObjectKey,
             String generatorObjectHash,
@@ -113,7 +113,7 @@ public class JudgeProblemConfig {
             String status) {
         return new JudgeProblemConfig(
                 null,
-                questionId,
+                problemId,
                 generatorLanguage,
                 generatorObjectKey,
                 generatorObjectHash,
@@ -129,7 +129,7 @@ public class JudgeProblemConfig {
 
     public static JudgeProblemConfig reconstruct(
             Long id,
-            Long questionId,
+            Long problemId,
             String generatorLanguage,
             String generatorObjectKey,
             String generatorObjectHash,
@@ -143,7 +143,7 @@ public class JudgeProblemConfig {
             Integer roundToMs) {
         return new JudgeProblemConfig(
                 id,
-                questionId,
+                problemId,
                 generatorLanguage,
                 generatorObjectKey,
                 generatorObjectHash,

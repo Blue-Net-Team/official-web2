@@ -7,7 +7,7 @@ import java.util.List;
  *
  * @param id
  *            判题配置主键
- * @param questionId
+ * @param problemId
  *            关联的算法题目主键
  * @param generatorLanguage
  *            generator 源码语言
@@ -38,7 +38,7 @@ import java.util.List;
  */
 public record JudgeProblemConfigResult(
         Long id,
-        Long questionId,
+        Long problemId,
         String generatorLanguage,
         String generatorObjectKey,
         String generatorSource,

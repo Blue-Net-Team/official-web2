@@ -64,14 +64,15 @@ public class FormalJudgeWorkflow {
     }
 
     private void handleFormalJob(JudgeJobRecord job) {
+        Long problemId = resolveProblemId(job.getQuestionId());
         JudgeLanguageLimitRecord limit = judgeMetadataRepository
-                .findConfirmedLimit(job.getQuestionId(), job.getLanguage())
+                .findConfirmedLimit(problemId, job.getLanguage())
                 .orElse(null);
         if (limit == null) {
             judgeJobRepository.markReviewRequired(job.getId(), "该语言未确认判题资源限制");
             return;
         }
-        var testcases = judgeMetadataRepository.findCurrentTestCases(job.getQuestionId());
+        var testcases = judgeMetadataRepository.findCurrentTestCases(problemId);
         if (testcases.isEmpty()) {
             judgeJobRepository.markReviewRequired(job.getId(), "题目未生成可用正式测试数据");
             return;
@@ -125,7 +126,7 @@ public class FormalJudgeWorkflow {
             compareOutput = false;
         } else {
             // DEFAULT_RUN
-            bundles = loadRunTestCasesFromQuestion(job.getQuestionId());
+            bundles = loadRunTestCasesFromProblem(resolveProblemId(job.getQuestionId()));
             if (bundles.isEmpty()) {
                 judgeJobRepository.markReviewRequired(job.getId(), "题目未配置运行用例或题面样例");
                 return;
@@ -152,8 +153,8 @@ public class FormalJudgeWorkflow {
     /**
      * 从题目内容 JSON 中加载运行用例（优先 runTestCases，其次 examples）。
      */
-    private List<FormalTestcaseBundle> loadRunTestCasesFromQuestion(Long questionId) {
-        String contentJson = judgeMetadataRepository.findQuestionContent(questionId);
+    private List<FormalTestcaseBundle> loadRunTestCasesFromProblem(Long problemId) {
+        String contentJson = judgeMetadataRepository.findProblemContent(problemId);
         if (contentJson == null || contentJson.isBlank()) {
             return List.of();
         }
@@ -165,9 +166,14 @@ public class FormalJudgeWorkflow {
             }
             return bundles;
         } catch (Exception ex) {
-            log.warn("解析题目内容失败，题目编号={}", questionId, ex);
+            log.warn("解析题目内容失败，算法题编号={}", problemId, ex);
             return List.of();
         }
+    }
+
+    private Long resolveProblemId(Long questionId) {
+        return judgeMetadataRepository.findProblemIdByQuestionId(questionId)
+                .orElseThrow(() -> new IllegalArgumentException("考核题未关联算法题：" + questionId));
     }
 
     private List<FormalTestcaseBundle> parseTestCaseArray(JsonNode arrayNode, int startCaseNo) {

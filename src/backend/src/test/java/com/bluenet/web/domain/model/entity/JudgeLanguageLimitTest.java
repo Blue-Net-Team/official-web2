@@ -27,7 +27,7 @@ class JudgeLanguageLimitTest {
         LocalDateTime after = LocalDateTime.now();
 
         assertThat(limit.getId()).isNull();
-        assertThat(limit.getQuestionId()).isEqualTo(1L);
+        assertThat(limit.getProblemId()).isEqualTo(1L);
         assertThat(limit.getLanguage()).isEqualTo("cpp");
         assertThat(limit.getTimeLimitMs()).isEqualTo(1000);
         assertThat(limit.getMemoryLimitKb()).isEqualTo(65536);
@@ -54,7 +54,7 @@ class JudgeLanguageLimitTest {
                 20L);
 
         assertThat(limit.getId()).isEqualTo(100L);
-        assertThat(limit.getQuestionId()).isEqualTo(2L);
+        assertThat(limit.getProblemId()).isEqualTo(2L);
         assertThat(limit.getLanguage()).isEqualTo("java");
         assertThat(limit.getTimeLimitMs()).isEqualTo(2000);
         assertThat(limit.getMemoryLimitKb()).isEqualTo(131072);

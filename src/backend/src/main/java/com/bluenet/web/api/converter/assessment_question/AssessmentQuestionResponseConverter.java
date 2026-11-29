@@ -33,6 +33,7 @@ public class AssessmentQuestionResponseConverter {
                 .attachmentId(result.attachmentId())
                 .score(result.score())
                 .answered(result.answered())
+                .algorithmProblemId(result.algorithmProblemId())
                 .build();
     }
 
@@ -53,6 +54,7 @@ public class AssessmentQuestionResponseConverter {
                 .attachmentId(result.attachmentId())
                 .score(result.score())
                 .answered(result.answered())
+                .algorithmProblemId(result.algorithmProblemId())
                 .build();
     }
 

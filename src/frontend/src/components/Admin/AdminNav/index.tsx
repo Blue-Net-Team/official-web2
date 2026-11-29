@@ -193,6 +193,13 @@ export const menuConfig: MenuItemConfig[] = [
         minLevel: 1,
       },
       {
+        key: 'algorithmProblem',
+        label: '算法题库',
+        path: '/admin/algorithm-problem',
+        icon: <FileTextOutlined />,
+        minLevel: 1,
+      },
+      {
         key: 'assessmentQuestion',
         label: '考核题目',
         path: '/admin/assessment/question',

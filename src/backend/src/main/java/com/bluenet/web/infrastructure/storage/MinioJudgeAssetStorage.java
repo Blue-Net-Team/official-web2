@@ -10,6 +10,7 @@ import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
 import io.minio.RemoveObjectArgs;
+import io.minio.errors.ErrorResponseException;
 import io.minio.Result;
 import io.minio.messages.Item;
 import lombok.RequiredArgsConstructor;
@@ -126,6 +127,11 @@ public class MinioJudgeAssetStorage implements JudgeAssetStorage {
                             .build())) {
                 return stream.readAllBytes();
             }
+        } catch (ErrorResponseException ex) {
+            if ("NoSuchKey".equals(ex.errorResponse().code())) {
+                return new byte[0];
+            }
+            throw new RuntimeException("Failed to read judge asset: " + objectKey, ex);
         } catch (Exception ex) {
             throw new RuntimeException("Failed to read judge asset: " + objectKey, ex);
         }

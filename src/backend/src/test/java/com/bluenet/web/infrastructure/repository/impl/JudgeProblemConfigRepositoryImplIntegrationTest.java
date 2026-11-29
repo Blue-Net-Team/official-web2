@@ -29,12 +29,12 @@ class JudgeProblemConfigRepositoryImplIntegrationTest extends DBIntegrationTest 
 
     private final AtomicLong questionCounter = new AtomicLong(1000);
 
-    private Long createConfig(Long questionId) {
+    private Long createConfig(Long problemId) {
         JudgeProblemConfig config = JudgeProblemConfig.create(
-                questionId,
+                problemId,
                 "python",
                 "generator.py",
-                "hash-" + questionId,
+                "hash-" + problemId,
                 "cpp",
                 5,
                 new BigDecimal("1.5"),
@@ -43,30 +43,30 @@ class JudgeProblemConfigRepositoryImplIntegrationTest extends DBIntegrationTest 
         return judgeProblemConfigRepository.upsertCurrentConfig(config);
     }
 
-    private Long nextQuestionId() {
+    private Long nextProblemId() {
         return questionCounter.getAndIncrement();
     }
 
     @Test
     @DisplayName("upsertCurrentConfig: 新配置应插入并返回ID")
     void upsertCurrentConfig_newConfig_shouldInsertAndReturnId() {
-        Long questionId = nextQuestionId();
-        Long configId = createConfig(questionId);
+        Long problemId = nextProblemId();
+        Long configId = createConfig(problemId);
 
         assertThat(configId).isNotNull();
         JudgeProblemConfigDO dataObject = judgeProblemConfigMapper.selectById(configId);
         assertThat(dataObject).isNotNull();
-        assertThat(dataObject.getQuestionId()).isEqualTo(questionId);
+        assertThat(dataObject.getProblemId()).isEqualTo(problemId);
         assertThat(dataObject.getGeneratorLanguage()).isEqualTo("python");
     }
 
     @Test
     @DisplayName("upsertCurrentConfig: 同一题目应更新现有配置")
     void upsertCurrentConfig_sameQuestion_shouldUpdate() {
-        Long questionId = nextQuestionId();
-        Long firstId = createConfig(questionId);
+        Long problemId = nextProblemId();
+        Long firstId = createConfig(problemId);
         JudgeProblemConfig config = JudgeProblemConfig.create(
-                questionId,
+                problemId,
                 "cpp",
                 "generator.cpp",
                 "hash-updated",
@@ -87,15 +87,15 @@ class JudgeProblemConfigRepositoryImplIntegrationTest extends DBIntegrationTest 
     @Test
     @DisplayName("upsertCurrentConfig: 应沿用传入状态而非强制回草稿")
     void upsertCurrentConfig_shouldPersistGivenStatus() {
-        Long questionId = nextQuestionId();
-        Long configId = createConfig(questionId);
+        Long problemId = nextProblemId();
+        Long configId = createConfig(problemId);
         judgeProblemConfigRepository.markGenerating(configId);
 
         JudgeProblemConfig config = JudgeProblemConfig.create(
-                questionId,
+                problemId,
                 "python",
                 "generator.py",
-                "hash-" + questionId,
+                "hash-" + problemId,
                 "cpp",
                 5,
                 new BigDecimal("1.5"),
@@ -110,36 +110,36 @@ class JudgeProblemConfigRepositoryImplIntegrationTest extends DBIntegrationTest 
     }
 
     @Test
-    @DisplayName("findByQuestionId: 存在返回配置，不存在返回空")
-    void findByQuestionId_shouldReturnOptional() {
-        Long questionId = nextQuestionId();
-        Long configId = createConfig(questionId);
+    @DisplayName("findByProblemId: 存在返回配置，不存在返回空")
+    void findByProblemId_shouldReturnOptional() {
+        Long problemId = nextProblemId();
+        Long configId = createConfig(problemId);
 
-        Optional<JudgeProblemConfig> found = judgeProblemConfigRepository.findByQuestionId(questionId);
+        Optional<JudgeProblemConfig> found = judgeProblemConfigRepository.findByProblemId(problemId);
         assertThat(found).isPresent();
         assertThat(found.get().getId()).isEqualTo(configId);
 
-        assertThat(judgeProblemConfigRepository.findByQuestionId(-1L)).isEmpty();
+        assertThat(judgeProblemConfigRepository.findByProblemId(-1L)).isEmpty();
     }
 
     @Test
-    @DisplayName("findIdByQuestionId: 应返回配置主键")
-    void findIdByQuestionId_shouldReturnId() {
-        Long questionId = nextQuestionId();
-        Long configId = createConfig(questionId);
+    @DisplayName("findIdByProblemId: 应返回配置主键")
+    void findIdByProblemId_shouldReturnId() {
+        Long problemId = nextProblemId();
+        Long configId = createConfig(problemId);
 
-        Optional<Long> found = judgeProblemConfigRepository.findIdByQuestionId(questionId);
+        Optional<Long> found = judgeProblemConfigRepository.findIdByProblemId(problemId);
         assertThat(found).isPresent();
         assertThat(found.get()).isEqualTo(configId);
 
-        assertThat(judgeProblemConfigRepository.findIdByQuestionId(-1L)).isEmpty();
+        assertThat(judgeProblemConfigRepository.findIdByProblemId(-1L)).isEmpty();
     }
 
     @Test
     @DisplayName("updateManifest: 应更新 manifest 信息")
     void updateManifest_shouldUpdate() {
-        Long questionId = nextQuestionId();
-        Long configId = createConfig(questionId);
+        Long problemId = nextProblemId();
+        Long configId = createConfig(problemId);
 
         judgeProblemConfigRepository.updateManifest(configId, "manifest-key", "manifest-hash");
 
@@ -151,8 +151,8 @@ class JudgeProblemConfigRepositoryImplIntegrationTest extends DBIntegrationTest 
     @Test
     @DisplayName("markGenerating: 应将配置标记为生成中")
     void markGenerating_shouldUpdateStatus() {
-        Long questionId = nextQuestionId();
-        Long configId = createConfig(questionId);
+        Long problemId = nextProblemId();
+        Long configId = createConfig(problemId);
 
         judgeProblemConfigRepository.markGenerating(configId);
 
@@ -161,12 +161,12 @@ class JudgeProblemConfigRepositoryImplIntegrationTest extends DBIntegrationTest 
     }
 
     @Test
-    @DisplayName("deleteByQuestionId: 应删除配置")
-    void deleteByQuestionId_shouldRemoveConfig() {
-        Long questionId = nextQuestionId();
-        Long configId = createConfig(questionId);
+    @DisplayName("deleteByProblemId: 应删除配置")
+    void deleteByProblemId_shouldRemoveConfig() {
+        Long problemId = nextProblemId();
+        Long configId = createConfig(problemId);
 
-        judgeProblemConfigRepository.deleteByQuestionId(questionId);
+        judgeProblemConfigRepository.deleteByProblemId(problemId);
 
         assertThat(judgeProblemConfigMapper.selectById(configId)).isNull();
     }

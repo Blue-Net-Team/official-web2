@@ -39,6 +39,18 @@ public class ArchitectureRulesTest {
             .because("Repository 接口不得返回名称以 VO 结尾的类型");
 
     @ArchTest
+    static final ArchRule domainModelShouldNotDependOnOuterLayers = ArchRuleDefinition
+            .noClasses()
+            .that()
+            .resideInAnyPackage("com.bluenet.web.domain.model..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage(
+                    "com.bluenet.web.api..",
+                    "com.bluenet.web.infrastructure..")
+            .because("领域模型不得依赖 API 或基础设施层，包括 Mapper、DO 与对象存储实现");
+
+    @ArchTest
     static final ArchRule applicationServicesShouldNotDependOnMappers = ArchRuleDefinition
             .noClasses()
             .that()

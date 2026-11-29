@@ -35,12 +35,12 @@ class JudgeTestcaseConfigRepositoryImplIntegrationTest extends DBIntegrationTest
     private final AtomicLong questionCounter = new AtomicLong(1000);
 
     private Long createConfig() {
-        Long questionId = questionCounter.getAndIncrement();
+        Long problemId = questionCounter.getAndIncrement();
         JudgeProblemConfig config = JudgeProblemConfig.create(
-                questionId,
+                problemId,
                 "python",
                 "generator.py",
-                "hash-" + questionId,
+                "hash-" + problemId,
                 "cpp",
                 5,
                 new BigDecimal("1.5"),

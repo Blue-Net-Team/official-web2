@@ -26,7 +26,11 @@ public class AssessmentQuestionRequestConverter {
                 dto.getTitle(),
                 content,
                 dto.getAttachmentId(),
-                dto.getScore());
+                dto.getScore(),
+                dto.getAlgorithmSourceMode(),
+                dto.getAlgorithmProblemId(),
+                dto.getSourceProblemId(),
+                dto.getProblemScope());
     }
 
     public AssessmentQuestionCommands.CloneAssessmentQuestionCommand toCommand(Long id, CloneQuestionRequestDTO dto) {

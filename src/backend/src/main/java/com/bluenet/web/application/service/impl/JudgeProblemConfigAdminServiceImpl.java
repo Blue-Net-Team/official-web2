@@ -6,11 +6,15 @@ import com.bluenet.web.application.result.judge.JudgeStandardSolutionResult;
 import com.bluenet.web.application.result.judge.JudgeTestcaseConfigResult;
 import com.bluenet.web.application.command.judge.JudgeProblemConfigCommands;
 import com.bluenet.web.application.service.JudgeProblemConfigAdminService;
+import com.bluenet.web.domain.exception.DataNotFound;
+import com.bluenet.web.domain.model.entity.AlgorithmProblem;
 import com.bluenet.web.domain.model.entity.JudgeLanguageLimit;
 import com.bluenet.web.domain.model.entity.JudgeProblemConfig;
 import com.bluenet.web.domain.model.entity.JudgeStandardSolution;
 import com.bluenet.web.domain.model.entity.JudgeTestcaseConfig;
 import com.bluenet.web.domain.model.policy.JudgeConfigContentPolicy;
+import com.bluenet.web.domain.model.policy.AlgorithmProblemPolicy;
+import com.bluenet.web.domain.repository.AlgorithmProblemRepository;
 import com.bluenet.web.domain.repository.JudgeLanguageLimitRepository;
 import com.bluenet.web.domain.repository.JudgeProblemConfigRepository;
 import com.bluenet.web.domain.repository.JudgeStandardSolutionRepository;
@@ -61,11 +65,13 @@ public class JudgeProblemConfigAdminServiceImpl implements JudgeProblemConfigAdm
     private final JudgeTestcaseConfigRepository judgeTestcaseConfigRepository;
     /** 语言资源限制仓储。 */
     private final JudgeLanguageLimitRepository judgeLanguageLimitRepository;
+    private final AlgorithmProblemRepository algorithmProblemRepository;
+    private final AlgorithmProblemPolicy algorithmProblemPolicy;
 
     /**
      * 新增或替换某道算法题的当前判题配置。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @param command
      *            管理员提交的 generator、标准解、测试用例和 benchmark 配置。
@@ -73,7 +79,9 @@ public class JudgeProblemConfigAdminServiceImpl implements JudgeProblemConfigAdm
      */
     @Override
     @Transactional
-    public JudgeProblemConfigResult upsert(Long questionId, JudgeProblemConfigCommands.UpsertCommand command) {
+    public JudgeProblemConfigResult upsert(Long problemId, JudgeProblemConfigCommands.UpsertCommand command) {
+        Optional<JudgeProblemConfig> previousConfig = judgeProblemConfigRepository.findByProblemId(problemId);
+        assertEditable(problemId, previousConfig.map(JudgeProblemConfig::getStatus).orElse(STATUS_DRAFT));
         validatePrimarySolution(command);
 
         byte[] generatorBytes = command.generatorSource().getBytes(StandardCharsets.UTF_8);
@@ -81,7 +89,6 @@ public class JudgeProblemConfigAdminServiceImpl implements JudgeProblemConfigAdm
 
         // 判题相关内容（generator/标准解/用例配置/benchmark 参数）未改动时保留既有状态，
         // 否则普通保存会把已生成的配置打回草稿，使题目在无需重新生成时失去可判题资格。
-        Optional<JudgeProblemConfig> previousConfig = judgeProblemConfigRepository.findByQuestionId(questionId);
         boolean contentUnchanged = previousConfig.isPresent()
                 && isJudgeContentUnchanged(previousConfig.get(), command, generatorHash);
         String status = STATUS_DRAFT;
@@ -89,13 +96,13 @@ public class JudgeProblemConfigAdminServiceImpl implements JudgeProblemConfigAdm
             status = Optional.ofNullable(previousConfig.get().getStatus()).orElse(STATUS_DRAFT);
         }
 
-        String basePrefix = "questions/%d/current".formatted(questionId);
+        String basePrefix = "problems/%d/current".formatted(problemId);
         String generatorKey = "%s/generator/%s.%s"
                 .formatted(basePrefix, generatorHash, extension(command.generatorLanguage()));
         judgeAssetStorage.put(generatorKey, generatorBytes, CONTENT_TYPE_TEXT);
 
         JudgeProblemConfig config = JudgeProblemConfig.create(
-                questionId,
+                problemId,
                 command.generatorLanguage(),
                 generatorKey,
                 generatorHash,
@@ -108,34 +115,34 @@ public class JudgeProblemConfigAdminServiceImpl implements JudgeProblemConfigAdm
         Long configId = judgeProblemConfigRepository.upsertCurrentConfig(config);
         if (!contentUnchanged) {
             // 只在判题内容真的变化时重建子表，保留未变配置已有的 benchmark 结果。
-            replaceStandardSolutions(configId, questionId, basePrefix, command.standardSolutions());
+            replaceStandardSolutions(configId, problemId, basePrefix, command.standardSolutions());
             replaceTestcaseConfigs(configId, command.testcases());
         }
 
-        byte[] manifestBytes = buildManifest(questionId, configId, command, generatorKey, generatorHash);
+        byte[] manifestBytes = buildManifest(problemId, configId, command, generatorKey, generatorHash);
         String manifestHash = sha256(manifestBytes);
         String manifestKey = "%s/manifest/%s.json".formatted(basePrefix, manifestHash);
         judgeAssetStorage.put(manifestKey, manifestBytes, CONTENT_TYPE_JSON);
         judgeProblemConfigRepository.updateManifest(configId, manifestKey, manifestHash);
 
-        return findByQuestionId(questionId)
+        return findByProblemId(problemId)
                 .orElseThrow(() -> new IllegalStateException("判题配置保存后查询失败"));
     }
 
     /**
      * 查询某道算法题的当前判题配置。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @return 当前判题配置；不存在时返回空。
      */
     @Override
-    public Optional<JudgeProblemConfigResult> findByQuestionId(Long questionId) {
-        return judgeProblemConfigRepository.findByQuestionId(questionId)
+    public Optional<JudgeProblemConfigResult> findByProblemId(Long problemId) {
+        return judgeProblemConfigRepository.findByProblemId(problemId)
                 .map(
                         config -> new JudgeProblemConfigResult(
                                 config.getId(),
-                                config.getQuestionId(),
+                                config.getProblemId(),
                                 config.getGeneratorLanguage(),
                                 config.getGeneratorObjectKey(),
                                 readSource(config.getGeneratorObjectKey()),
@@ -148,20 +155,24 @@ public class JudgeProblemConfigAdminServiceImpl implements JudgeProblemConfigAdm
                                 config.getRoundToMs(),
                                 standardSolutions(config.getId()),
                                 testcaseConfigs(config.getId()),
-                                languageLimits(config.getQuestionId())));
+                                languageLimits(config.getProblemId())));
     }
 
     /**
      * 请求 Judge Service 生成测试数据。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @return 无返回值。
      */
     @Override
     @Transactional
-    public void requestGeneration(Long questionId) {
-        Long configId = judgeProblemConfigRepository.findIdByQuestionId(questionId)
+    public void requestGeneration(Long problemId) {
+        String status = judgeProblemConfigRepository.findByProblemId(problemId)
+                .map(JudgeProblemConfig::getStatus)
+                .orElse(STATUS_DRAFT);
+        assertEditable(problemId, status);
+        Long configId = judgeProblemConfigRepository.findIdByProblemId(problemId)
                 .orElseThrow(() -> new IllegalArgumentException("判题配置不存在"));
         judgeProblemConfigRepository.markGenerating(configId);
         // 生成任务只传 configId，Judge Service 自行读取 manifest、generator 和标准解元数据。
@@ -171,7 +182,7 @@ public class JudgeProblemConfigAdminServiceImpl implements JudgeProblemConfigAdm
     /**
      * 确认某道算法题指定语言的正式判题资源限制。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @param language
      *            编程语言值。
@@ -182,13 +193,17 @@ public class JudgeProblemConfigAdminServiceImpl implements JudgeProblemConfigAdm
     @Override
     @Transactional
     public void confirmLanguageLimit(
-            Long questionId,
+            Long problemId,
             String language,
             JudgeProblemConfigCommands.ConfirmLanguageLimitCommand command) {
-        Long configId = judgeProblemConfigRepository.findIdByQuestionId(questionId)
+        String status = judgeProblemConfigRepository.findByProblemId(problemId)
+                .map(JudgeProblemConfig::getStatus)
+                .orElse(STATUS_DRAFT);
+        assertEditable(problemId, status);
+        Long configId = judgeProblemConfigRepository.findIdByProblemId(problemId)
                 .orElseThrow(() -> new IllegalArgumentException("判题配置不存在"));
         JudgeLanguageLimit limit = JudgeLanguageLimit.createConfirmed(
-                questionId,
+                problemId,
                 language,
                 command.timeLimitMs(),
                 command.memoryLimitKb(),
@@ -196,6 +211,12 @@ public class JudgeProblemConfigAdminServiceImpl implements JudgeProblemConfigAdm
                 configId);
         judgeLanguageLimitRepository.upsertConfirmedLimit(limit);
         judgeProblemConfigRepository.markReadyIfGenerated(configId);
+    }
+
+    private void assertEditable(Long problemId, String status) {
+        AlgorithmProblem problem = algorithmProblemRepository.findByIdForUpdate(problemId)
+                .orElseThrow(() -> new DataNotFound("算法题不存在，ID: " + problemId));
+        algorithmProblemPolicy.assertEditable(problem, status, algorithmProblemRepository.countReferences(problemId));
     }
 
     /**
@@ -412,7 +433,7 @@ public class JudgeProblemConfigAdminServiceImpl implements JudgeProblemConfigAdm
      *
      * @param configId
      *            判题配置主键。
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @param basePrefix
      *            判题资产对象键基础目录。
@@ -422,7 +443,7 @@ public class JudgeProblemConfigAdminServiceImpl implements JudgeProblemConfigAdm
      */
     private void replaceStandardSolutions(
             Long configId,
-            Long questionId,
+            Long problemId,
             String basePrefix,
             List<JudgeProblemConfigCommands.StandardSolutionCommand> solutions) {
         judgeStandardSolutionRepository.deleteByConfigId(configId);
@@ -434,7 +455,7 @@ public class JudgeProblemConfigAdminServiceImpl implements JudgeProblemConfigAdm
             judgeAssetStorage.put(objectKey, sourceBytes, CONTENT_TYPE_TEXT);
             JudgeStandardSolution entity = JudgeStandardSolution.create(
                     configId,
-                    questionId,
+                    problemId,
                     solution.language(),
                     objectKey,
                     hash,
@@ -474,7 +495,7 @@ public class JudgeProblemConfigAdminServiceImpl implements JudgeProblemConfigAdm
     /**
      * 根据管理端配置生成系统 manifest 文件内容。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @param configId
      *            判题配置主键。
@@ -487,15 +508,15 @@ public class JudgeProblemConfigAdminServiceImpl implements JudgeProblemConfigAdm
      * @return UTF-8 JSON manifest 字节内容。
      */
     private byte[] buildManifest(
-            Long questionId,
+            Long problemId,
             Long configId,
             JudgeProblemConfigCommands.UpsertCommand command,
             String generatorKey,
             String generatorHash) {
         try {
             Map<String, Object> manifest = Map.of(
-                    "questionId",
-                    questionId,
+                    "problemId",
+                    problemId,
                     "configId",
                     configId,
                     "generator",
@@ -557,12 +578,12 @@ public class JudgeProblemConfigAdminServiceImpl implements JudgeProblemConfigAdm
     /**
      * 查询题目全部语言资源限制结果。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @return 按语言名升序排列的语言资源限制结果列表。
      */
-    private List<JudgeLanguageLimitResult> languageLimits(Long questionId) {
-        return judgeLanguageLimitRepository.findByQuestionId(questionId)
+    private List<JudgeLanguageLimitResult> languageLimits(Long problemId) {
+        return judgeLanguageLimitRepository.findByProblemId(problemId)
                 .stream()
                 .map(
                         limit -> new JudgeLanguageLimitResult(

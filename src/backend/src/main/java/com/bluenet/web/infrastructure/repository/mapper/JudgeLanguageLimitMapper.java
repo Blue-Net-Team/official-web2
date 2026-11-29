@@ -13,27 +13,27 @@ public interface JudgeLanguageLimitMapper {
      * <p>
      * 限制以题目和语言为业务键，按题目而非来源配置读取，避免配置原地更新影响限制回显。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @return 该题的语言资源限制列表；无记录时返回空列表。
      */
-    List<JudgeLanguageLimitDO> selectByQuestionId(@Param("questionId") Long questionId);
+    List<JudgeLanguageLimitDO> selectByProblemId(@Param("problemId") Long problemId);
 
     /**
      * 判断题目指定语言是否存在已确认的正式判题资源限制。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @param language
      *            编程语言值。
      * @return 已确认限制数量。
      */
-    int countConfirmedByQuestionIdAndLanguage(@Param("questionId") Long questionId, @Param("language") String language);
+    int countConfirmedByProblemIdAndLanguage(@Param("problemId") Long problemId, @Param("language") String language);
 
     /**
      * 新增或更新管理员确认的语言资源限制。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @param language
      *            编程语言值。
@@ -48,7 +48,7 @@ public interface JudgeLanguageLimitMapper {
      * @return 无返回值。
      */
     void upsertConfirmedLimit(
-            @Param("questionId") Long questionId,
+            @Param("problemId") Long problemId,
             @Param("language") String language,
             @Param("timeLimitMs") Integer timeLimitMs,
             @Param("memoryLimitKb") Integer memoryLimitKb,

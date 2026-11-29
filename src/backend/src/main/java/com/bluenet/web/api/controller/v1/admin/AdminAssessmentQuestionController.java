@@ -12,6 +12,7 @@ import com.bluenet.web.application.command.assessment_question.AssessmentQuestio
 import com.bluenet.web.api.converter.assessment_question.AssessmentQuestionRequestConverter;
 import com.bluenet.web.api.converter.assessment_question.AssessmentQuestionResponseConverter;
 import com.bluenet.web.application.service.AssessmentQuestionAppService;
+import com.bluenet.web.domain.model.enumerate.QuestionType;
 import io.github.ivencn.infra.security.principal.AccessLevel;
 import io.github.ivencn.infra.security.principal.UserCTX;
 import io.github.ivencn.infra.security.annotation.RequiresPermission;
@@ -56,7 +57,11 @@ public class AdminAssessmentQuestionController {
         AssessmentQuestionCommands.CreateAssessmentQuestionCommand command = assessmentQuestionRequestConverter
                 .toCommand(request);
         AssessmentQuestionDTO created = responseConverter
-                .toDTO(assessmentQuestionAppService.createQuestion(command));
+                .toDTO(
+                        command.questionType() == QuestionType.ALGORITHM
+                                ? assessmentQuestionAppService
+                                        .createAlgorithmQuestion(UserCTX.getCurrentUserId(), command)
+                                : assessmentQuestionAppService.createQuestion(command));
         return ResponseMessage.success(created);
     }
 

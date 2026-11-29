@@ -16,7 +16,7 @@ public class JudgeStandardSolutionRecord {
     /** 判题配置主键。 */
     private Long configId;
     /** 算法题目主键。 */
-    private Long questionId;
+    private Long problemId;
     /** 标准解语言。 */
     private String language;
     /** 标准解对象键。 */

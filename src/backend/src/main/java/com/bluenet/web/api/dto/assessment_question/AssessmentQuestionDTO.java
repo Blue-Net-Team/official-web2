@@ -44,4 +44,5 @@ public class AssessmentQuestionDTO {
 
     @Schema(description = "当前用户是否已作答（仅用户端返回）")
     private Boolean answered;
+    private Long algorithmProblemId;
 }

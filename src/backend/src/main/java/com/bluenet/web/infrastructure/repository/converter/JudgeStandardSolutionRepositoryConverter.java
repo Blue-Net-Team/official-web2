@@ -26,7 +26,7 @@ public class JudgeStandardSolutionRepositoryConverter {
         return JudgeStandardSolutionDO.builder()
                 .id(entity.getId())
                 .configId(entity.getConfigId())
-                .questionId(entity.getQuestionId())
+                .problemId(entity.getProblemId())
                 .language(entity.getLanguage())
                 .objectKey(entity.getObjectKey())
                 .objectHash(entity.getObjectHash())
@@ -54,7 +54,7 @@ public class JudgeStandardSolutionRepositoryConverter {
         return JudgeStandardSolution.reconstruct(
                 dataObject.getId(),
                 dataObject.getConfigId(),
-                dataObject.getQuestionId(),
+                dataObject.getProblemId(),
                 dataObject.getLanguage(),
                 dataObject.getObjectKey(),
                 dataObject.getObjectHash(),

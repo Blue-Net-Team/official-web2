@@ -43,6 +43,7 @@ class FormalJudgeWorkflowTest {
 
     private static final Long JOB_ID = 1L;
     private static final Long QUESTION_ID = 10L;
+    private static final Long PROBLEM_ID = 99L;
     private static final Long ANSWER_ID = 100L;
 
     @Mock
@@ -132,8 +133,8 @@ class FormalJudgeWorkflowTest {
         limit.setMemoryLimitKb(256 * 1024);
         limit.setOutputLimitKb(1024);
         stubJob("FORMAL");
-        when(judgeMetadataRepository.findConfirmedLimit(QUESTION_ID, "python")).thenReturn(Optional.of(limit));
-        when(judgeMetadataRepository.findCurrentTestCases(QUESTION_ID)).thenReturn(List.of(createTestCaseRecord()));
+        when(judgeMetadataRepository.findConfirmedLimit(PROBLEM_ID, "python")).thenReturn(Optional.of(limit));
+        when(judgeMetadataRepository.findCurrentTestCases(PROBLEM_ID)).thenReturn(List.of(createTestCaseRecord()));
         when(formalTestcaseLoader.load(any())).thenReturn(List.of(createBundle("1 2", "3")));
         when(sandboxCodeRunner.run(eq("python"), any(), any(), anyInt(), anyInt(), anyInt()))
                 .thenReturn(createResult(0, "3", false, 10, 256 * 1024, "SG"));
@@ -179,7 +180,7 @@ class FormalJudgeWorkflowTest {
     @DisplayName("缺少已确认语言限制：应标记复核")
     void handleFormalJob_missingLanguageLimit_shouldMarkReviewRequired() {
         stubJob("FORMAL");
-        when(judgeMetadataRepository.findConfirmedLimit(QUESTION_ID, "python")).thenReturn(Optional.empty());
+        when(judgeMetadataRepository.findConfirmedLimit(PROBLEM_ID, "python")).thenReturn(Optional.empty());
 
         workflow.handle(JOB_ID);
 
@@ -191,9 +192,9 @@ class FormalJudgeWorkflowTest {
     @DisplayName("缺少测试用例：应标记复核")
     void handleFormalJob_missingTestcases_shouldMarkReviewRequired() {
         stubJob("FORMAL");
-        when(judgeMetadataRepository.findConfirmedLimit(QUESTION_ID, "python"))
+        when(judgeMetadataRepository.findConfirmedLimit(PROBLEM_ID, "python"))
                 .thenReturn(Optional.of(createLimit()));
-        when(judgeMetadataRepository.findCurrentTestCases(QUESTION_ID)).thenReturn(List.of());
+        when(judgeMetadataRepository.findCurrentTestCases(PROBLEM_ID)).thenReturn(List.of());
 
         workflow.handle(JOB_ID);
 
@@ -204,14 +205,57 @@ class FormalJudgeWorkflowTest {
     @DisplayName("OSS 加载失败：应标记复核")
     void handleFormalJob_ossLoadFailure_shouldMarkReviewRequired() {
         stubJob("FORMAL");
-        when(judgeMetadataRepository.findConfirmedLimit(QUESTION_ID, "python"))
+        when(judgeMetadataRepository.findConfirmedLimit(PROBLEM_ID, "python"))
                 .thenReturn(Optional.of(createLimit()));
-        when(judgeMetadataRepository.findCurrentTestCases(QUESTION_ID)).thenReturn(List.of(createTestCaseRecord()));
+        when(judgeMetadataRepository.findCurrentTestCases(PROBLEM_ID)).thenReturn(List.of(createTestCaseRecord()));
         when(formalTestcaseLoader.load(any())).thenThrow(new RuntimeException("Object not found"));
 
         workflow.handle(JOB_ID);
 
         verify(judgeJobRepository).markReviewRequired(eq(JOB_ID), org.mockito.ArgumentMatchers.contains("OSS 文件缺失"));
+    }
+
+    @Test
+    @DisplayName("两个考核引用应复用同一 Problem 资产并独立保存评判")
+    void handleFormalJobs_sharedProblem_shouldReuseAssetsAndSeparateJudgements() {
+        JudgeJobRecord first = job(JOB_ID, QUESTION_ID, "FORMAL");
+        JudgeJobRecord second = job(2L, 11L, "FORMAL");
+        when(judgeJobRepository.findById(JOB_ID)).thenReturn(Optional.of(first));
+        when(judgeJobRepository.findById(2L)).thenReturn(Optional.of(second));
+        when(judgeMetadataRepository.findProblemIdByQuestionId(QUESTION_ID)).thenReturn(Optional.of(PROBLEM_ID));
+        when(judgeMetadataRepository.findProblemIdByQuestionId(11L)).thenReturn(Optional.of(PROBLEM_ID));
+        when(judgeMetadataRepository.findConfirmedLimit(PROBLEM_ID, "python"))
+                .thenReturn(Optional.of(createLimit()));
+        JudgeTestCaseRecord legacyTestcase = createTestCaseRecord();
+        legacyTestcase.setInputObjectKey("questions/55/current/testcases/0001-legacy.in");
+        legacyTestcase.setOutputObjectKey("questions/55/current/testcases/0001-legacy.out");
+        when(judgeMetadataRepository.findCurrentTestCases(PROBLEM_ID)).thenReturn(List.of(legacyTestcase));
+        when(formalTestcaseLoader.load(any())).thenReturn(List.of(createBundle("1 2", "3")));
+        when(sandboxCodeRunner.run(eq("python"), any(), any(), anyInt(), anyInt(), anyInt()))
+                .thenReturn(createResult(0, "3", false, 10, 1024, null));
+
+        workflow.handle(JOB_ID);
+        workflow.handle(2L);
+
+        verify(judgeMetadataRepository, org.mockito.Mockito.times(2)).findCurrentTestCases(PROBLEM_ID);
+        ArgumentCaptor<AssessmentJudgementWrite> judgements = ArgumentCaptor.forClass(AssessmentJudgementWrite.class);
+        verify(judgeResultRepository, org.mockito.Mockito.times(2)).insertAssessmentJudgement(judgements.capture());
+        assertThat(judgements.getAllValues()).extracting(AssessmentJudgementWrite::getQuestionId)
+                .containsExactly(QUESTION_ID, 11L);
+    }
+
+    private JudgeJobRecord job(Long id, Long questionId, String testcaseType) {
+        JudgeJobRecord job = new JudgeJobRecord();
+        job.setId(id);
+        job.setAnswerId(ANSWER_ID);
+        job.setQuestionId(questionId);
+        job.setAssessmentTimeId(20L);
+        job.setUserId(1L);
+        job.setLanguage("python");
+        job.setSourceCode("print(input())");
+        job.setTestcaseType(testcaseType);
+        job.setQuestionMaxScore(BigDecimal.TEN);
+        return job;
     }
 
     private void stubJob(String testcaseType) {
@@ -226,13 +270,14 @@ class FormalJudgeWorkflowTest {
         job.setTestcaseType(testcaseType);
         job.setQuestionMaxScore(BigDecimal.TEN);
         when(judgeJobRepository.findById(JOB_ID)).thenReturn(Optional.of(job));
+        when(judgeMetadataRepository.findProblemIdByQuestionId(QUESTION_ID)).thenReturn(Optional.of(PROBLEM_ID));
     }
 
     private void stubFormalJobWithLimit() {
         stubJob("FORMAL");
-        when(judgeMetadataRepository.findConfirmedLimit(QUESTION_ID, "python"))
+        when(judgeMetadataRepository.findConfirmedLimit(PROBLEM_ID, "python"))
                 .thenReturn(Optional.of(createLimit()));
-        when(judgeMetadataRepository.findCurrentTestCases(QUESTION_ID)).thenReturn(List.of(createTestCaseRecord()));
+        when(judgeMetadataRepository.findCurrentTestCases(PROBLEM_ID)).thenReturn(List.of(createTestCaseRecord()));
     }
 
     private JudgeLanguageLimitRecord createLimit() {

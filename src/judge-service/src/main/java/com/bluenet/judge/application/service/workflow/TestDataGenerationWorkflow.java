@@ -83,9 +83,9 @@ public class TestDataGenerationWorkflow {
     /**
      * 生成前清理上一版测试用例 OSS 资产，失败仅记录日志不影响主流程。
      * <p>
-     * 测试用例对象键是内容寻址的（{@code questions/{questionId}/current/testcases/{caseNo}-{sha256}.in|out}），
-     * generator 源码与 generatorArgs 不变时新旧键完全相同，因此清理必须在写入之前完成，
-     * 否则会把本次刚上传的活对象删掉，导致后续 benchmark 读取抛 NoSuchKey。
+     * 测试用例对象键是内容寻址的（{@code problems/{problemId}/current/testcases/{caseNo}-{sha256}.in|out}），
+     * generator 源码与 generatorArgs 不变时新旧键完全相同，因此清理必须在写入之前完成， 否则会把本次刚上传的活对象删掉，导致后续
+     * benchmark 读取抛 NoSuchKey。
      * </p>
      * <p>
      * 该顺序依赖「清理之后本次生成必然写入对象」这一前提。若将来引入「内容哈希相同则跳过上传」
@@ -209,7 +209,7 @@ public class TestDataGenerationWorkflow {
             byte[] output) {
         int caseNo = testcase.path("caseNo").asInt();
         // 对象键内容寻址：内容相同则键相同。该特性依赖「清理旧键发生在本次写入之前」（见 deleteOldTestcaseAssets）。
-        String baseKey = "questions/%d/current/testcases/%04d".formatted(bundle.config().getQuestionId(), caseNo);
+        String baseKey = "problems/%d/current/testcases/%04d".formatted(bundle.config().getProblemId(), caseNo);
         String inputHash = sha256(input);
         String outputHash = sha256(output);
         String inputKey = "%s-%s.in".formatted(baseKey, inputHash);
@@ -218,7 +218,7 @@ public class TestDataGenerationWorkflow {
         judgeAssetStorage.put(outputKey, output, CONTENT_TYPE_TEXT);
         return GeneratedTestCaseWrite.builder()
                 .configId(bundle.config().getId())
-                .questionId(bundle.config().getQuestionId())
+                .problemId(bundle.config().getProblemId())
                 .caseNo(caseNo)
                 .category(testcase.path("category").asText())
                 .inputObjectKey(inputKey)

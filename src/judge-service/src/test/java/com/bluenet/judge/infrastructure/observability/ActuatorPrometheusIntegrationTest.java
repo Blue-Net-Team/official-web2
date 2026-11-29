@@ -10,16 +10,14 @@ import org.springframework.http.ResponseEntity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {
-                "management.server.port=0",
-                "management.endpoints.web.exposure.include=health,info,metrics,prometheus",
-                "management.prometheus.metrics.export.enabled=true",
-                "management.health.db.enabled=false",
-                "management.health.rabbit.enabled=false",
-                "spring.rabbitmq.listener.simple.auto-startup=false"
-        })
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "management.server.port=0",
+        "management.endpoints.web.exposure.include=health,info,metrics,prometheus",
+        "management.prometheus.metrics.export.enabled=true",
+        "management.health.db.enabled=false",
+        "management.health.rabbit.enabled=false",
+        "spring.rabbitmq.listener.simple.auto-startup=false"
+})
 class ActuatorPrometheusIntegrationTest {
 
     @LocalServerPort
@@ -38,9 +36,11 @@ class ActuatorPrometheusIntegrationTest {
         http.getForEntity(managementBase + "/actuator/health", String.class);
 
         ResponseEntity<String> metrics = http.getForEntity(
-                managementBase + "/actuator/prometheus", String.class);
+                managementBase + "/actuator/prometheus",
+                String.class);
         ResponseEntity<String> business = http.getForEntity(
-                businessBase + "/actuator/prometheus", String.class);
+                businessBase + "/actuator/prometheus",
+                String.class);
 
         assertThat(metrics.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(metrics.getHeaders().getContentType().toString())

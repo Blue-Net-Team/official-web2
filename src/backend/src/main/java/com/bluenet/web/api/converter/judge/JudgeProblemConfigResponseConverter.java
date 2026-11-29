@@ -27,7 +27,7 @@ public class JudgeProblemConfigResponseConverter {
         }
         return new JudgeProblemConfigDTO(
                 result.id(),
-                result.questionId(),
+                result.problemId(),
                 result.generatorLanguage(),
                 result.generatorObjectKey(),
                 result.generatorSource(),

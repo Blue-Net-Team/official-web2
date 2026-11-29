@@ -58,9 +58,13 @@ class AliyunOssJudgeAssetStorageTest {
 
         storage.put(objectKey, content, contentType);
 
-        ArgumentCaptor<com.aliyun.oss.model.ObjectMetadata> metadataCaptor =
-                ArgumentCaptor.forClass(com.aliyun.oss.model.ObjectMetadata.class);
-        verify(ossClient).putObject(eq("bluenet-judge"), eq(objectKey), any(ByteArrayInputStream.class), metadataCaptor.capture());
+        ArgumentCaptor<com.aliyun.oss.model.ObjectMetadata> metadataCaptor = ArgumentCaptor
+                .forClass(com.aliyun.oss.model.ObjectMetadata.class);
+        verify(ossClient).putObject(
+                eq("bluenet-judge"),
+                eq(objectKey),
+                any(ByteArrayInputStream.class),
+                metadataCaptor.capture());
 
         com.aliyun.oss.model.ObjectMetadata capturedMetadata = metadataCaptor.getValue();
         assertThat(capturedMetadata.getContentType()).isEqualTo(contentType);
@@ -75,9 +79,13 @@ class AliyunOssJudgeAssetStorageTest {
 
         storage.put(objectKey, content, null);
 
-        ArgumentCaptor<com.aliyun.oss.model.ObjectMetadata> metadataCaptor =
-                ArgumentCaptor.forClass(com.aliyun.oss.model.ObjectMetadata.class);
-        verify(ossClient).putObject(eq("bluenet-judge"), eq(objectKey), any(ByteArrayInputStream.class), metadataCaptor.capture());
+        ArgumentCaptor<com.aliyun.oss.model.ObjectMetadata> metadataCaptor = ArgumentCaptor
+                .forClass(com.aliyun.oss.model.ObjectMetadata.class);
+        verify(ossClient).putObject(
+                eq("bluenet-judge"),
+                eq(objectKey),
+                any(ByteArrayInputStream.class),
+                metadataCaptor.capture());
 
         com.aliyun.oss.model.ObjectMetadata capturedMetadata = metadataCaptor.getValue();
         assertThat(capturedMetadata.getContentType()).isNull();

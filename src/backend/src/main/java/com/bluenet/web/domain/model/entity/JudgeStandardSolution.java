@@ -23,7 +23,7 @@ public class JudgeStandardSolution {
     /**
      * 算法题目主键。
      */
-    private Long questionId;
+    private Long problemId;
     /**
      * 标准解语言。
      */
@@ -67,7 +67,7 @@ public class JudgeStandardSolution {
 
     public static JudgeStandardSolution create(
             Long configId,
-            Long questionId,
+            Long problemId,
             String language,
             String objectKey,
             String objectHash,
@@ -76,7 +76,7 @@ public class JudgeStandardSolution {
         return new JudgeStandardSolution(
                 null,
                 configId,
-                questionId,
+                problemId,
                 language,
                 objectKey,
                 objectHash,
@@ -92,7 +92,7 @@ public class JudgeStandardSolution {
     public static JudgeStandardSolution reconstruct(
             Long id,
             Long configId,
-            Long questionId,
+            Long problemId,
             String language,
             String objectKey,
             String objectHash,
@@ -106,7 +106,7 @@ public class JudgeStandardSolution {
         return new JudgeStandardSolution(
                 id,
                 configId,
-                questionId,
+                problemId,
                 language,
                 objectKey,
                 objectHash,

@@ -35,12 +35,12 @@ class JudgeStandardSolutionRepositoryImplIntegrationTest extends DBIntegrationTe
     private final AtomicLong questionCounter = new AtomicLong(1000);
 
     private Long createConfig() {
-        Long questionId = questionCounter.getAndIncrement();
+        Long problemId = questionCounter.getAndIncrement();
         JudgeProblemConfig config = JudgeProblemConfig.create(
-                questionId,
+                problemId,
                 "python",
                 "generator.py",
-                "hash-" + questionId,
+                "hash-" + problemId,
                 "cpp",
                 5,
                 new BigDecimal("1.5"),
@@ -49,10 +49,10 @@ class JudgeStandardSolutionRepositoryImplIntegrationTest extends DBIntegrationTe
         return judgeProblemConfigRepository.upsertCurrentConfig(config);
     }
 
-    private Long createSolution(Long configId, Long questionId, String language) {
+    private Long createSolution(Long configId, Long problemId, String language) {
         JudgeStandardSolution solution = JudgeStandardSolution.create(
                 configId,
-                questionId,
+                problemId,
                 language,
                 language + "/solution.cpp",
                 "hash-" + language,

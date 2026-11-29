@@ -14,6 +14,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.bluenet.web.domain.exception.BadRequest;
 
 /**
  * AssessmentQuestion 领域实体单元测试。
@@ -80,6 +82,42 @@ class AssessmentQuestionTest {
 
         assertEquals(QuestionType.MULTIPLE_CHOICE, multipleChoiceQuestion.getQuestionType());
         assertTrue(multipleChoiceQuestion.getContent() instanceof MultipleChoiceContent);
+    }
+
+    @Test
+    @DisplayName("createAlgorithm: 算法题必须关联 Problem，非算法题不得关联")
+    void createAlgorithm_shouldValidateProblemAssociation() {
+        AssessmentQuestion algorithm = AssessmentQuestion.createAlgorithm(
+                1L,
+                1,
+                "算法题",
+                99L,
+                null,
+                new BigDecimal("10"));
+
+        assertEquals(Long.valueOf(99L), algorithm.getAlgorithmProblemId());
+        assertEquals(QuestionType.ALGORITHM, algorithm.getQuestionType());
+        assertThatThrownBy(
+                () -> AssessmentQuestion.createAlgorithm(
+                        1L,
+                        2,
+                        "无来源算法题",
+                        null,
+                        null,
+                        new BigDecimal("10")))
+                                .isInstanceOf(BadRequest.class);
+        assertThatThrownBy(
+                () -> AssessmentQuestion.create(
+                        1L,
+                        3,
+                        QuestionType.FILE_UPLOAD,
+                        "文件题",
+                        new FileUploadContent(),
+                        null,
+                        new BigDecimal("10"),
+                        99L))
+                                .isInstanceOf(BadRequest.class)
+                                .hasMessageContaining("非算法题");
     }
 
     @Test

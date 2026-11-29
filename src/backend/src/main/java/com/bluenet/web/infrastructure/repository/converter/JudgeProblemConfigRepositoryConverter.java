@@ -25,7 +25,7 @@ public class JudgeProblemConfigRepositoryConverter {
         }
         return JudgeProblemConfigDO.builder()
                 .id(entity.getId())
-                .questionId(entity.getQuestionId())
+                .problemId(entity.getProblemId())
                 .generatorLanguage(entity.getGeneratorLanguage())
                 .generatorObjectKey(entity.getGeneratorObjectKey())
                 .generatorObjectHash(entity.getGeneratorObjectHash())
@@ -53,7 +53,7 @@ public class JudgeProblemConfigRepositoryConverter {
         }
         return JudgeProblemConfig.reconstruct(
                 dataObject.getId(),
-                dataObject.getQuestionId(),
+                dataObject.getProblemId(),
                 dataObject.getGeneratorLanguage(),
                 dataObject.getGeneratorObjectKey(),
                 dataObject.getGeneratorObjectHash(),

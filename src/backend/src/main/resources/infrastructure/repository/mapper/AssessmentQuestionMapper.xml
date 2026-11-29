@@ -10,6 +10,7 @@
         <result column="content" property="content" typeHandler="com.bluenet.web.infrastructure.repository.handler.QuestionContentTypeHandler"/>
         <result column="attachment_id" property="attachmentId"/>
         <result column="score" property="score"/>
+        <result column="algorithm_problem_id" property="algorithmProblemId"/>
     </resultMap>
 
     <select id="countByAssessmentTimeId" resultType="long">

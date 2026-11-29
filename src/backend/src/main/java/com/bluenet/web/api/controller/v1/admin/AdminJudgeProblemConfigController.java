@@ -8,6 +8,9 @@ import com.bluenet.web.api.converter.judge.JudgeProblemConfigRequestConverter;
 import com.bluenet.web.api.converter.judge.JudgeProblemConfigResponseConverter;
 import com.bluenet.web.application.result.judge.JudgeProblemConfigResult;
 import com.bluenet.web.application.service.JudgeProblemConfigAdminService;
+import com.bluenet.web.domain.exception.DataNotFound;
+import com.bluenet.web.domain.model.enumerate.QuestionType;
+import com.bluenet.web.domain.repository.AssessmentQuestionRepository;
 import io.github.ivencn.infra.security.principal.AccessLevel;
 import io.github.ivencn.infra.security.annotation.RequiresPermission;
 import jakarta.validation.Valid;
@@ -36,6 +39,7 @@ public class AdminJudgeProblemConfigController {
     private final JudgeProblemConfigRequestConverter judgeProblemConfigRequestConverter;
     /** 判题配置响应转换器。 */
     private final JudgeProblemConfigResponseConverter judgeProblemConfigResponseConverter;
+    private final AssessmentQuestionRepository assessmentQuestionRepository;
 
     /**
      * 新增或替换指定算法题的当前判题配置。
@@ -53,7 +57,7 @@ public class AdminJudgeProblemConfigController {
             @Valid @RequestBody UpsertJudgeProblemConfigRequestDTO request) {
         // 管理端只提交配置和源码，manifest 由后端生成并保存到独立判题 bucket。
         JudgeProblemConfigResult result = judgeProblemConfigAdminService.upsert(
-                questionId,
+                resolveProblemId(questionId),
                 judgeProblemConfigRequestConverter.toUpsertCommand(request));
         return ResponseMessage.success(judgeProblemConfigResponseConverter.toDTO(result));
     }
@@ -68,7 +72,7 @@ public class AdminJudgeProblemConfigController {
     @GetMapping
     @RequiresPermission(name = "查询算法判题配置", value = "judge-problem-config:read", access = AccessLevel.PROTECTED)
     public ResponseMessage<JudgeProblemConfigDTO> get(@PathVariable Long questionId) {
-        return judgeProblemConfigAdminService.findByQuestionId(questionId)
+        return judgeProblemConfigAdminService.findByProblemId(resolveProblemId(questionId))
                 .map(judgeProblemConfigResponseConverter::toDTO)
                 .map(ResponseMessage::success)
                 .orElseGet(() -> ResponseMessage.error(404, "判题配置不存在"));
@@ -84,7 +88,7 @@ public class AdminJudgeProblemConfigController {
     @PostMapping("/generation-tasks")
     @RequiresPermission(name = "生成算法测试数据", value = "judge-problem-config:generate-test-data", access = AccessLevel.PROTECTED)
     public ResponseMessage<Void> requestGeneration(@PathVariable Long questionId) {
-        judgeProblemConfigAdminService.requestGeneration(questionId);
+        judgeProblemConfigAdminService.requestGeneration(resolveProblemId(questionId));
         return ResponseMessage.success();
     }
 
@@ -107,9 +111,16 @@ public class AdminJudgeProblemConfigController {
             @Valid @RequestBody ConfirmJudgeLanguageLimitRequestDTO request) {
         // 管理员确认后，候选人的正式提交才允许使用该语言进入判题队列。
         judgeProblemConfigAdminService.confirmLanguageLimit(
-                questionId,
+                resolveProblemId(questionId),
                 language,
                 judgeProblemConfigRequestConverter.toConfirmLanguageLimitCommand(request));
         return ResponseMessage.success();
+    }
+
+    private Long resolveProblemId(Long questionId) {
+        return assessmentQuestionRepository.findById(questionId)
+                .filter(question -> question.getQuestionType() == QuestionType.ALGORITHM)
+                .map(question -> question.getAlgorithmProblemId())
+                .orElseThrow(() -> new DataNotFound("算法考题不存在，ID: " + questionId));
     }
 }

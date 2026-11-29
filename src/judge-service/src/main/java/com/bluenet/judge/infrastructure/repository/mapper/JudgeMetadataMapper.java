@@ -33,22 +33,22 @@ public interface JudgeMetadataMapper {
     /**
      * 查询题目当前可用正式测试用例。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @return 当前正式测试用例列表。
      */
-    List<JudgeTestCaseRecord> selectCurrentTestCases(@Param("questionId") Long questionId);
+    List<JudgeTestCaseRecord> selectCurrentTestCases(@Param("problemId") Long problemId);
 
     /**
      * 查询已确认的语言资源限制。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @param language
      *            编程语言值。
      * @return 已确认资源限制；不存在时为 null。
      */
-    JudgeLanguageLimitRecord selectConfirmedLimit(@Param("questionId") Long questionId,
+    JudgeLanguageLimitRecord selectConfirmedLimit(@Param("problemId") Long problemId,
             @Param("language") String language);
 
     /**
@@ -119,9 +119,11 @@ public interface JudgeMetadataMapper {
     /**
      * 查询题目内容 JSON。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @return 题目 content 字段 JSON 字符串；不存在时为 null。
      */
-    String selectQuestionContent(@Param("questionId") Long questionId);
+    String selectProblemContent(@Param("problemId") Long problemId);
+
+    Long selectProblemIdByQuestionId(@Param("questionId") Long questionId);
 }

@@ -18,13 +18,13 @@ public class JudgeLanguageLimitRepositoryImpl implements JudgeLanguageLimitRepos
     private final JudgeLanguageLimitMapper judgeLanguageLimitMapper;
 
     @Override
-    public List<JudgeLanguageLimit> findByQuestionId(Long questionId) {
-        return judgeLanguageLimitMapper.selectByQuestionId(questionId)
+    public List<JudgeLanguageLimit> findByProblemId(Long problemId) {
+        return judgeLanguageLimitMapper.selectByProblemId(problemId)
                 .stream()
                 .map(
                         dataObject -> JudgeLanguageLimit.reconstruct(
                                 dataObject.getId(),
-                                dataObject.getQuestionId(),
+                                dataObject.getProblemId(),
                                 dataObject.getLanguage(),
                                 dataObject.getTimeLimitMs(),
                                 dataObject.getMemoryLimitKb(),
@@ -36,15 +36,15 @@ public class JudgeLanguageLimitRepositoryImpl implements JudgeLanguageLimitRepos
     }
 
     @Override
-    public boolean existsConfirmedByQuestionIdAndLanguage(Long questionId, String language) {
-        int count = judgeLanguageLimitMapper.countConfirmedByQuestionIdAndLanguage(questionId, language);
+    public boolean existsConfirmedByProblemIdAndLanguage(Long problemId, String language) {
+        int count = judgeLanguageLimitMapper.countConfirmedByProblemIdAndLanguage(problemId, language);
         return count > 0;
     }
 
     @Override
     public void upsertConfirmedLimit(JudgeLanguageLimit limit) {
         judgeLanguageLimitMapper.upsertConfirmedLimit(
-                limit.getQuestionId(),
+                limit.getProblemId(),
                 limit.getLanguage(),
                 limit.getTimeLimitMs(),
                 limit.getMemoryLimitKb(),

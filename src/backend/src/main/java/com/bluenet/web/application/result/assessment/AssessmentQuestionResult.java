@@ -29,5 +29,22 @@ public record AssessmentQuestionResult(
         /** 分值 */
         BigDecimal score,
         /** 是否已作答 */
-        Boolean answered) {
+        Boolean answered,
+        /** 关联算法题ID */
+        Long algorithmProblemId) {
+    public AssessmentQuestionResult(
+            Long id, Long assessmentTimeId, Integer questionNo, QuestionType questionType,
+            String title, QuestionContent content, Long attachmentId, BigDecimal score, Boolean answered) {
+        this(
+                id,
+                assessmentTimeId,
+                questionNo,
+                questionType,
+                title,
+                content,
+                attachmentId,
+                score,
+                answered,
+                null);
+    }
 }

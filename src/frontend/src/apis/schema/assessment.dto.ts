@@ -129,6 +129,8 @@ export interface AssessmentQuestionDTO {
   score: number
   /** 当前用户是否已作答（仅用户端返回） */
   answered: boolean | null
+  algorithmProblemId?: number | null
+  referenceCount?: number
 }
 
 /** 题目内容基类（对应后端 QuestionContent 多态结构，type 使用后端 @JsonSubTypes 的小写 name） */
@@ -278,8 +280,8 @@ export interface JudgeLanguageLimitDTO {
 export interface JudgeProblemConfigDTO {
   /** 判题配置ID */
   id: number
-  /** 题目ID */
-  questionId: number
+  /** 算法题库题目ID */
+  problemId: number
   /** generator 源码语言 */
   generatorLanguage: ProgrammingLanguage
   /** generator OSS 对象键 */
@@ -431,6 +433,10 @@ export interface CreateQuestionRequestDTO {
   attachmentId?: number | null
   /** 分值 */
   score: number
+  algorithmSourceMode?: 'REFERENCE' | 'NEW' | 'FORK'
+  algorithmProblemId?: number
+  sourceProblemId?: number
+  problemScope?: 'PRIVATE' | 'BANK'
 }
 
 /** 克隆考题请求 - 对应后端 CloneQuestionRequestDTO */

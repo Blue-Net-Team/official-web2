@@ -1,5 +1,7 @@
 package com.bluenet.web.api.dto.assessment_question;
 
+import com.bluenet.web.application.command.assessment_question.AssessmentQuestionCommands;
+import com.bluenet.web.domain.model.enumerate.AlgorithmProblemScope;
 import com.bluenet.web.domain.model.enumerate.QuestionType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -42,4 +44,8 @@ public class CreateQuestionRequestDTO {
     @Schema(description = "分值", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotNull(message = "分值不能为空")
     private BigDecimal score;
+    private AssessmentQuestionCommands.AlgorithmSourceMode algorithmSourceMode;
+    private Long algorithmProblemId;
+    private Long sourceProblemId;
+    private AlgorithmProblemScope problemScope;
 }

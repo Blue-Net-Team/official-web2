@@ -35,6 +35,7 @@ public class AssessmentQuestionRepositoryConverter {
                 .content(entity.getContent())
                 .attachmentId(entity.getAttachmentId())
                 .score(entity.getScore())
+                .algorithmProblemId(entity.getAlgorithmProblemId())
                 .build();
     }
 
@@ -57,7 +58,8 @@ public class AssessmentQuestionRepositoryConverter {
                 dataObject.getTitle(),
                 dataObject.getContent(),
                 dataObject.getAttachmentId(),
-                dataObject.getScore());
+                dataObject.getScore(),
+                dataObject.getAlgorithmProblemId());
     }
 
     /**

@@ -30,12 +30,12 @@ class JudgeLanguageLimitRepositoryImplIntegrationTest extends DBIntegrationTest 
     private final AtomicLong questionCounter = new AtomicLong(1000);
 
     private Long createConfig() {
-        Long questionId = questionCounter.getAndIncrement();
+        Long problemId = questionCounter.getAndIncrement();
         JudgeProblemConfig config = JudgeProblemConfig.create(
-                questionId,
+                problemId,
                 "python",
                 "generator.py",
-                "hash-" + questionId,
+                "hash-" + problemId,
                 "cpp",
                 5,
                 new BigDecimal("1.5"),
@@ -44,9 +44,9 @@ class JudgeLanguageLimitRepositoryImplIntegrationTest extends DBIntegrationTest 
         return judgeProblemConfigRepository.upsertCurrentConfig(config);
     }
 
-    private void upsertLimit(Long questionId, Long sourceConfigId, String language, Integer timeLimitMs) {
+    private void upsertLimit(Long problemId, Long sourceConfigId, String language, Integer timeLimitMs) {
         JudgeLanguageLimit limit = JudgeLanguageLimit.createConfirmed(
-                questionId,
+                problemId,
                 language,
                 timeLimitMs,
                 65536,
@@ -59,36 +59,36 @@ class JudgeLanguageLimitRepositoryImplIntegrationTest extends DBIntegrationTest 
     @DisplayName("upsertConfirmedLimit: 应插入已确认语言限制")
     void upsertConfirmedLimit_newLimit_shouldInsert() {
         Long configId = createConfig();
-        Long questionId = configId + 100;
-        upsertLimit(questionId, configId, "cpp", 1000);
+        Long problemId = configId + 100;
+        upsertLimit(problemId, configId, "cpp", 1000);
 
-        assertThat(judgeLanguageLimitRepository.existsConfirmedByQuestionIdAndLanguage(questionId, "cpp")).isTrue();
+        assertThat(judgeLanguageLimitRepository.existsConfirmedByProblemIdAndLanguage(problemId, "cpp")).isTrue();
     }
 
     @Test
     @DisplayName("upsertConfirmedLimit: 同一题目和语言应更新限制")
     void upsertConfirmedLimit_sameQuestionAndLanguage_shouldUpdate() {
         Long configId = createConfig();
-        Long questionId = configId + 100;
-        upsertLimit(questionId, configId, "cpp", 1000);
+        Long problemId = configId + 100;
+        upsertLimit(problemId, configId, "cpp", 1000);
 
-        upsertLimit(questionId, configId, "cpp", 2000);
+        upsertLimit(problemId, configId, "cpp", 2000);
 
-        assertThat(judgeLanguageLimitRepository.existsConfirmedByQuestionIdAndLanguage(questionId, "cpp")).isTrue();
+        assertThat(judgeLanguageLimitRepository.existsConfirmedByProblemIdAndLanguage(problemId, "cpp")).isTrue();
     }
 
     @Test
-    @DisplayName("findByQuestionId: 应返回该题全量限制及完整字段")
-    void findByQuestionId_shouldReturnAllFields() {
+    @DisplayName("findByProblemId: 应返回该题全量限制及完整字段")
+    void findByProblemId_shouldReturnAllFields() {
         Long configId = createConfig();
-        Long questionId = configId + 100;
-        upsertLimit(questionId, configId, "python", 1200);
+        Long problemId = configId + 100;
+        upsertLimit(problemId, configId, "python", 1200);
 
-        List<JudgeLanguageLimit> limits = judgeLanguageLimitRepository.findByQuestionId(questionId);
+        List<JudgeLanguageLimit> limits = judgeLanguageLimitRepository.findByProblemId(problemId);
 
         assertThat(limits).hasSize(1);
         JudgeLanguageLimit limit = limits.getFirst();
-        assertThat(limit.getQuestionId()).isEqualTo(questionId);
+        assertThat(limit.getProblemId()).isEqualTo(problemId);
         assertThat(limit.getLanguage()).isEqualTo("python");
         assertThat(limit.getTimeLimitMs()).isEqualTo(1200);
         assertThat(limit.getMemoryLimitKb()).isEqualTo(65536);
@@ -99,33 +99,33 @@ class JudgeLanguageLimitRepositoryImplIntegrationTest extends DBIntegrationTest 
     }
 
     @Test
-    @DisplayName("findByQuestionId: 多语言应按语言名升序返回")
-    void findByQuestionId_multipleLanguages_shouldOrderByLanguage() {
+    @DisplayName("findByProblemId: 多语言应按语言名升序返回")
+    void findByProblemId_multipleLanguages_shouldOrderByLanguage() {
         Long configId = createConfig();
-        Long questionId = configId + 100;
-        upsertLimit(questionId, configId, "python", 1200);
-        upsertLimit(questionId, configId, "cpp", 1000);
+        Long problemId = configId + 100;
+        upsertLimit(problemId, configId, "python", 1200);
+        upsertLimit(problemId, configId, "cpp", 1000);
 
-        List<JudgeLanguageLimit> limits = judgeLanguageLimitRepository.findByQuestionId(questionId);
+        List<JudgeLanguageLimit> limits = judgeLanguageLimitRepository.findByProblemId(problemId);
 
         assertThat(limits).extracting(JudgeLanguageLimit::getLanguage).containsExactly("cpp", "python");
     }
 
     @Test
-    @DisplayName("findByQuestionId: 无限制行时应返回空列表")
-    void findByQuestionId_withoutLimits_shouldReturnEmptyList() {
-        assertThat(judgeLanguageLimitRepository.findByQuestionId(-1L)).isNotNull().isEmpty();
+    @DisplayName("findByProblemId: 无限制行时应返回空列表")
+    void findByProblemId_withoutLimits_shouldReturnEmptyList() {
+        assertThat(judgeLanguageLimitRepository.findByProblemId(-1L)).isNotNull().isEmpty();
     }
 
     @Test
-    @DisplayName("existsConfirmedByQuestionIdAndLanguage: 应正确判断已确认限制是否存在")
-    void existsConfirmedByQuestionIdAndLanguage_shouldWork() {
+    @DisplayName("existsConfirmedByProblemIdAndLanguage: 应正确判断已确认限制是否存在")
+    void existsConfirmedByProblemIdAndLanguage_shouldWork() {
         Long configId = createConfig();
-        Long questionId = configId + 100;
-        upsertLimit(questionId, configId, "java", 1000);
+        Long problemId = configId + 100;
+        upsertLimit(problemId, configId, "java", 1000);
 
-        assertThat(judgeLanguageLimitRepository.existsConfirmedByQuestionIdAndLanguage(questionId, "java")).isTrue();
-        assertThat(judgeLanguageLimitRepository.existsConfirmedByQuestionIdAndLanguage(questionId, "cpp")).isFalse();
-        assertThat(judgeLanguageLimitRepository.existsConfirmedByQuestionIdAndLanguage(-1L, "java")).isFalse();
+        assertThat(judgeLanguageLimitRepository.existsConfirmedByProblemIdAndLanguage(problemId, "java")).isTrue();
+        assertThat(judgeLanguageLimitRepository.existsConfirmedByProblemIdAndLanguage(problemId, "cpp")).isFalse();
+        assertThat(judgeLanguageLimitRepository.existsConfirmedByProblemIdAndLanguage(-1L, "java")).isFalse();
     }
 }

@@ -46,27 +46,27 @@ public class JudgeMetadataRepository {
     /**
      * 查询题目当前可用正式测试用例。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @return 正式测试用例列表。
      */
-    public List<JudgeTestCaseRecord> findCurrentTestCases(Long questionId) {
+    public List<JudgeTestCaseRecord> findCurrentTestCases(Long problemId) {
         // A question has one current config; old testcase versions are intentionally
         // not retained.
-        return judgeMetadataMapper.selectCurrentTestCases(questionId);
+        return judgeMetadataMapper.selectCurrentTestCases(problemId);
     }
 
     /**
      * 查询题目指定语言已确认资源限制。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @param language
      *            编程语言值。
      * @return 已确认资源限制；不存在时返回空。
      */
-    public Optional<JudgeLanguageLimitRecord> findConfirmedLimit(Long questionId, String language) {
-        return Optional.ofNullable(judgeMetadataMapper.selectConfirmedLimit(questionId, language));
+    public Optional<JudgeLanguageLimitRecord> findConfirmedLimit(Long problemId, String language) {
+        return Optional.ofNullable(judgeMetadataMapper.selectConfirmedLimit(problemId, language));
     }
 
     /**
@@ -143,11 +143,15 @@ public class JudgeMetadataRepository {
     /**
      * 查询算法题题面内容。
      *
-     * @param questionId
+     * @param problemId
      *            算法题目主键。
      * @return 题面内容字符串。
      */
-    public String findQuestionContent(Long questionId) {
-        return judgeMetadataMapper.selectQuestionContent(questionId);
+    public String findProblemContent(Long problemId) {
+        return judgeMetadataMapper.selectProblemContent(problemId);
+    }
+
+    public Optional<Long> findProblemIdByQuestionId(Long questionId) {
+        return Optional.ofNullable(judgeMetadataMapper.selectProblemIdByQuestionId(questionId));
     }
 }

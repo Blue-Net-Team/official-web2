@@ -1,25 +1,25 @@
-## MODIFIED Requirements
+## Purpose
+
+定义算法考核题的运行、正式提交、异步判题任务与结果契约，并明确考核题与独立 AlgorithmProblem 判题资产之间的解析和隔离关系。
+
+## Requirements
 
 ### Requirement: Algorithm question standard input output mode
-The system SHALL support algorithm questions using standard input and standard output.
+The system SHALL support algorithm questions using standard input and standard output, resolving candidate-visible content from the `AlgorithmProblem` associated with the algorithm `AssessmentQuestion`.
 
 #### Scenario: Candidate opens algorithm question
 - **WHEN** a candidate opens an algorithm question detail page
-- **THEN** the system SHALL provide candidate-visible statement content, input description, output description, constraints, examples, configured language templates, and confirmed per-language limits
+- **THEN** the system SHALL resolve the associated problem and provide candidate-visible statement content, input description, output description, constraints, examples, configured language templates, and confirmed per-language limits
 
 ### Requirement: Starter code defines allowed languages
-The system SHALL treat the keys of algorithm question `starterCode` as the candidate-visible language templates and SHALL allow formal submission only for languages that also have confirmed judge language limits for the question.
+The system SHALL treat the keys of the associated algorithm problem `starterCode` as the candidate-visible language templates and SHALL allow formal submission only for languages that also have confirmed judge language limits for that problem.
 
 #### Scenario: Candidate submits configured language
-- **WHEN** an algorithm question has `starterCode.python` and the candidate submits language `python` with a confirmed `python` judge language limit
+- **WHEN** an algorithm problem has `starterCode.python` and the candidate submits language `python` with a confirmed `python` judge language limit on that problem
 - **THEN** the system SHALL accept the language for validation and judging
 
 #### Scenario: Candidate submits unconfigured language
-- **WHEN** an algorithm question only has `starterCode.python` and the candidate submits language `java`
-- **THEN** the system SHALL reject the request because the language is not supported by the question
-
-#### Scenario: Candidate submits language without confirmed limit
-- **WHEN** an algorithm question has `starterCode.python` but no confirmed `python` judge language limit
+- **WHEN** an algorithm problem only has `starterCode.python` but no confirmed `python` judge language limit
 - **THEN** the system SHALL reject the formal submission because the language is not ready for judging
 
 ### Requirement: Algorithm run does not affect score
@@ -41,15 +41,15 @@ The system SHALL allow algorithm question examples and default run testcases to 
 - **THEN** the candidate-facing statement SHALL show the example while the run action SHALL execute the default run testcase
 
 ### Requirement: Algorithm submit creates asynchronous judge job
-The system SHALL create an asynchronous judge job when a candidate submits an algorithm answer for grading and SHALL publish only the judge job id to the queue.
+The system SHALL create an asynchronous judge job associated with the algorithm `AssessmentQuestion` when a candidate submits an algorithm answer for grading and SHALL publish only the judge job id to the queue.
 
 #### Scenario: Submit algorithm answer
 - **WHEN** a candidate submits code and a supported language for an algorithm question
-- **THEN** the system SHALL save the answer, create a judge job with status `PENDING` and a `source_code` snapshot, publish a queue message containing the job id, and return a job id
+- **THEN** the system SHALL save the answer against the assessment question, create a judge job with status `PENDING`, the assessment question ID, assessment time ID, and a `source_code` snapshot, publish a queue message containing the job id, and return a job id
 
 #### Scenario: Judge worker completes job
-- **WHEN** the Judge Service finishes all formal testcases for a judge job
-- **THEN** the system SHALL save the case results, update the job status, and create or update the automatic judgement
+- **WHEN** the Judge Service finishes all formal testcases resolved through the job's assessment question and associated algorithm problem
+- **THEN** the system SHALL save the case results, update the job status, and create or update the automatic judgement for the original assessment answer
 
 ### Requirement: Sandbox execution
 The Judge Service SHALL execute generator code, standard solution code, and candidate code in an isolated sandbox with CPU, memory, wall-clock time, process, filesystem, network, generated-file-size, and output-size limits.
@@ -84,8 +84,6 @@ The system SHALL provide a polling API for algorithm run and submit jobs through
 - **WHEN** the frontend polls a completed judge job
 - **THEN** the system SHALL return the final job status, case results, and judgement summary when applicable
 
-## ADDED Requirements
-
 ### Requirement: Judge Service is an independent runtime
 The system SHALL run formal algorithm judging in an independently deployed Judge Service rather than inside the Backend process.
 
@@ -95,14 +93,18 @@ The system SHALL run formal algorithm judging in an independently deployed Judge
 
 #### Scenario: Judge Service consumes judge task
 - **WHEN** the Judge Service receives a judge job id
-- **THEN** it SHALL load the job, current testcases, and confirmed language limits from the database before executing the candidate code
+- **THEN** it SHALL load the job, resolve its assessment question to an algorithm problem, and load that problem's current testcases and confirmed language limits from the database before executing the candidate code
 
 ### Requirement: Formal judging uses OSS testcases
-The Judge Service SHALL use generated testcase input and output objects from the judge OSS bucket for formal judging.
+The Judge Service SHALL use generated testcase input and output objects owned by the resolved `AlgorithmProblem` from the judge OSS bucket for formal judging.
 
 #### Scenario: Execute formal testcase from OSS
 - **WHEN** the Judge Service judges a formal submission
-- **THEN** it SHALL download each configured testcase input and expected output from the judge bucket and execute the candidate code against those files
+- **THEN** it SHALL download each configured testcase input and expected output from the judge bucket using persisted object keys and execute the candidate code against those files
+
+#### Scenario: Referencing assessments use identical assets
+- **WHEN** candidates from two assessment questions referencing the same algorithm problem submit code
+- **THEN** the Judge Service SHALL execute both jobs against the same problem testcases and confirmed limits while writing separate job results and judgements
 
 #### Scenario: Missing testcase object
 - **WHEN** a required testcase input or output object is missing from OSS

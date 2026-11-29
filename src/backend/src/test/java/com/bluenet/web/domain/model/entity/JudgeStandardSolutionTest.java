@@ -25,7 +25,7 @@ class JudgeStandardSolutionTest {
 
         assertThat(solution.getId()).isNull();
         assertThat(solution.getConfigId()).isEqualTo(1L);
-        assertThat(solution.getQuestionId()).isEqualTo(2L);
+        assertThat(solution.getProblemId()).isEqualTo(2L);
         assertThat(solution.getLanguage()).isEqualTo("cpp");
         assertThat(solution.getObjectKey()).isEqualTo("solution.cpp");
         assertThat(solution.getObjectHash()).isEqualTo("hash-1");
@@ -58,7 +58,7 @@ class JudgeStandardSolutionTest {
 
         assertThat(solution.getId()).isEqualTo(100L);
         assertThat(solution.getConfigId()).isEqualTo(1L);
-        assertThat(solution.getQuestionId()).isEqualTo(2L);
+        assertThat(solution.getProblemId()).isEqualTo(2L);
         assertThat(solution.getLanguage()).isEqualTo("java");
         assertThat(solution.getObjectKey()).isEqualTo("solution.java");
         assertThat(solution.getObjectHash()).isEqualTo("hash-2");

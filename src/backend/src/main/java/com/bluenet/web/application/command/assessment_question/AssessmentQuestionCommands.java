@@ -1,5 +1,6 @@
 package com.bluenet.web.application.command.assessment_question;
 
+import com.bluenet.web.domain.model.enumerate.AlgorithmProblemScope;
 import com.bluenet.web.domain.model.enumerate.QuestionType;
 import com.bluenet.web.domain.model.vo.question_content.QuestionContent;
 
@@ -13,6 +14,12 @@ import java.math.BigDecimal;
  */
 public class AssessmentQuestionCommands {
 
+    public enum AlgorithmSourceMode {
+        REFERENCE,
+        NEW,
+        FORK
+    }
+
     /** 禁止实例化。 */
     private AssessmentQuestionCommands() {
     }
@@ -24,20 +31,33 @@ public class AssessmentQuestionCommands {
      * </p>
      */
     public record CreateAssessmentQuestionCommand(
-            /** 考核时间ID */
             Long assessmentTimeId,
-            /** 题号 */
             Integer questionNo,
-            /** 题目类型 */
             QuestionType questionType,
-            /** 标题 */
             String title,
-            /** 内容 */
             QuestionContent content,
-            /** 附件ID */
             Long attachmentId,
-            /** 分数 */
-            BigDecimal score) {
+            BigDecimal score,
+            AlgorithmSourceMode algorithmSourceMode,
+            Long algorithmProblemId,
+            Long sourceProblemId,
+            AlgorithmProblemScope problemScope) {
+        public CreateAssessmentQuestionCommand(
+                Long assessmentTimeId, Integer questionNo, QuestionType questionType, String title,
+                QuestionContent content, Long attachmentId, BigDecimal score) {
+            this(
+                    assessmentTimeId,
+                    questionNo,
+                    questionType,
+                    title,
+                    content,
+                    attachmentId,
+                    score,
+                    null,
+                    null,
+                    null,
+                    null);
+        }
     }
 
     /**

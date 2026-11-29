@@ -8,12 +8,14 @@ import com.bluenet.web.domain.exception.BadRequest;
 import com.bluenet.web.domain.exception.DataNotFound;
 import com.bluenet.web.domain.exception.Forbidden;
 import com.bluenet.web.domain.model.entity.AlgorithmJudgeCaseResult;
+import com.bluenet.web.domain.model.entity.AlgorithmProblem;
 import com.bluenet.web.domain.model.entity.AlgorithmJudgeJob;
 import com.bluenet.web.domain.model.entity.AssessmentAnswer;
 import com.bluenet.web.domain.model.entity.AssessmentJudgement;
 import com.bluenet.web.domain.model.entity.AssessmentQuestion;
 import com.bluenet.web.domain.model.entity.AssessmentTime;
 import com.bluenet.web.domain.model.entity.User;
+import com.bluenet.web.domain.model.enumerate.AlgorithmProblemScope;
 import com.bluenet.web.domain.model.enumerate.AlgorithmTestcaseType;
 import com.bluenet.web.domain.model.enumerate.Direction;
 import com.bluenet.web.domain.model.enumerate.JudgeCaseStatus;
@@ -22,12 +24,12 @@ import com.bluenet.web.domain.model.enumerate.JudgementSource;
 import com.bluenet.web.domain.model.enumerate.JudgementStatus;
 import com.bluenet.web.domain.model.enumerate.ObjectiveResultCode;
 import com.bluenet.web.domain.model.enumerate.ProgrammingLanguage;
-import com.bluenet.web.domain.model.enumerate.QuestionType;
 import com.bluenet.web.domain.model.enumerate.ReviewerType;
 import com.bluenet.web.domain.model.vo.question_content.AlgorithmContent;
 import com.bluenet.web.domain.model.entity.JudgeLanguageLimit;
 import com.bluenet.web.domain.model.entity.JudgeProblemConfig;
 import com.bluenet.web.domain.repository.AlgorithmJudgeCaseResultRepository;
+import com.bluenet.web.domain.repository.AlgorithmProblemRepository;
 import com.bluenet.web.domain.repository.AlgorithmJudgeJobRepository;
 import com.bluenet.web.domain.repository.AssessmentAnswerRepository;
 import com.bluenet.web.domain.repository.AssessmentJudgementRepository;
@@ -75,6 +77,9 @@ class AlgorithmJudgeAppServiceImplIntegrationTest extends DBIntegrationTest {
 
     @Autowired
     private AssessmentTimeRepository assessmentTimeRepository;
+
+    @Autowired
+    private AlgorithmProblemRepository algorithmProblemRepository;
 
     @Autowired
     private AssessmentAnswerRepository assessmentAnswerRepository;
@@ -150,11 +155,22 @@ class AlgorithmJudgeAppServiceImplIntegrationTest extends DBIntegrationTest {
         content.setTimeLimit(1000);
         content.setMemoryLimit(65536);
 
-        return AssessmentFixture.questionBuilder()
-                .assessmentTime(time)
-                .type(QuestionType.ALGORITHM)
-                .content(content)
-                .save(assessmentQuestionRepository);
+        AlgorithmProblem problem = AlgorithmProblem.create(
+                "算法题",
+                content,
+                AlgorithmProblemScope.PRIVATE,
+                null,
+                1L);
+        algorithmProblemRepository.save(problem);
+        AssessmentQuestion question = AssessmentQuestion.createAlgorithm(
+                time.getId(),
+                1,
+                problem.getTitle(),
+                problem.getId(),
+                null,
+                new BigDecimal("100"));
+        assessmentQuestionRepository.save(question);
+        return question;
     }
 
     private AssessmentQuestion createAlgorithmQuestionWithoutCases(AssessmentTime time) {
@@ -165,11 +181,22 @@ class AlgorithmJudgeAppServiceImplIntegrationTest extends DBIntegrationTest {
         content.setTimeLimit(1000);
         content.setMemoryLimit(65536);
 
-        return AssessmentFixture.questionBuilder()
-                .assessmentTime(time)
-                .type(QuestionType.ALGORITHM)
-                .content(content)
-                .save(assessmentQuestionRepository);
+        AlgorithmProblem problem = AlgorithmProblem.create(
+                "算法题",
+                content,
+                AlgorithmProblemScope.PRIVATE,
+                null,
+                1L);
+        algorithmProblemRepository.save(problem);
+        AssessmentQuestion question = AssessmentQuestion.createAlgorithm(
+                time.getId(),
+                1,
+                problem.getTitle(),
+                problem.getId(),
+                null,
+                new BigDecimal("100"));
+        assessmentQuestionRepository.save(question);
+        return question;
     }
 
     private void createConfirmedLanguageLimit(Long questionId, ProgrammingLanguage language) {
@@ -396,7 +423,7 @@ class AlgorithmJudgeAppServiceImplIntegrationTest extends DBIntegrationTest {
         User user = createCandidate(Direction.COMPUTER_VISION, 2024);
         AssessmentTime time = createTime(Direction.COMPUTER_VISION, 2024);
         AssessmentQuestion question = createAlgorithmQuestion(time);
-        createConfirmedLanguageLimit(question.getId(), ProgrammingLanguage.CPP);
+        createConfirmedLanguageLimit(question.getAlgorithmProblemId(), ProgrammingLanguage.CPP);
         loginAs(user);
 
         AlgorithmJudgeResult.SubmitResult result = algorithmJudgeAppService.submit(
@@ -417,7 +444,7 @@ class AlgorithmJudgeAppServiceImplIntegrationTest extends DBIntegrationTest {
         User user = createCandidate(Direction.COMPUTER_VISION, 2024);
         AssessmentTime time = createTime(Direction.COMPUTER_VISION, 2024);
         AssessmentQuestion question = createAlgorithmQuestion(time);
-        createConfirmedLanguageLimit(question.getId(), ProgrammingLanguage.CPP);
+        createConfirmedLanguageLimit(question.getAlgorithmProblemId(), ProgrammingLanguage.CPP);
         loginAs(user);
         AlgorithmJudgeResult.SubmitResult first = algorithmJudgeAppService.submit(
                 new AlgorithmJudgeCommands.SubmitCommand(
@@ -470,7 +497,7 @@ class AlgorithmJudgeAppServiceImplIntegrationTest extends DBIntegrationTest {
         User user = createCandidate(Direction.STRUCTURAL_DESIGN, 2024);
         AssessmentTime time = createTime(Direction.COMPUTER_VISION, 2024);
         AssessmentQuestion question = createAlgorithmQuestion(time);
-        createConfirmedLanguageLimit(question.getId(), ProgrammingLanguage.CPP);
+        createConfirmedLanguageLimit(question.getAlgorithmProblemId(), ProgrammingLanguage.CPP);
         loginAs(user);
 
         assertThrows(
@@ -490,7 +517,7 @@ class AlgorithmJudgeAppServiceImplIntegrationTest extends DBIntegrationTest {
                 .ended()
                 .save(assessmentTimeRepository);
         AssessmentQuestion question = createAlgorithmQuestion(time);
-        createConfirmedLanguageLimit(question.getId(), ProgrammingLanguage.CPP);
+        createConfirmedLanguageLimit(question.getAlgorithmProblemId(), ProgrammingLanguage.CPP);
         loginAs(user);
 
         assertThrows(
@@ -521,7 +548,7 @@ class AlgorithmJudgeAppServiceImplIntegrationTest extends DBIntegrationTest {
         User user = createCandidate(Direction.COMPUTER_VISION, 2024);
         AssessmentTime time = createTime(Direction.COMPUTER_VISION, 2024);
         AssessmentQuestion question = createAlgorithmQuestion(time);
-        createConfirmedLanguageLimit(question.getId(), ProgrammingLanguage.CPP);
+        createConfirmedLanguageLimit(question.getAlgorithmProblemId(), ProgrammingLanguage.CPP);
         loginAs(user);
 
         assertThrows(

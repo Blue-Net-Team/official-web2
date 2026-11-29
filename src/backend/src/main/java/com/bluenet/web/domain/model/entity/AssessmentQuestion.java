@@ -1,5 +1,6 @@
 package com.bluenet.web.domain.model.entity;
 
+import com.bluenet.web.domain.exception.BadRequest;
 import com.bluenet.web.domain.model.enumerate.QuestionType;
 import com.bluenet.web.domain.model.vo.question_content.QuestionContent;
 import lombok.AccessLevel;
@@ -11,42 +12,20 @@ import java.math.BigDecimal;
 @Data
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class AssessmentQuestion {
-    /**
-     * 当前对象在系统中的唯一标识。
-     */
     private Long id;
-    /**
-     * 所属考核场次或考核时间配置标识。
-     */
     private Long assessmentTimeId;
-    /**
-     * 题目在考核场次中的序号。
-     */
     private Integer questionNo;
-    /**
-     * 题目类型，例如算法题、单选题或多选题。
-     */
     private QuestionType questionType;
-    /**
-     * 标题或名称，用于列表和详情展示。
-     */
     private String title;
-    /**
-     * 正文内容、题目内容或结构化配置内容。
-     */
     private QuestionContent content;
-    /**
-     * 题目或记录绑定的附件文件标识。
-     */
     private Long attachmentId;
-    /**
-     * 答案、题目或评审记录在考核中的得分。
-     */
     private BigDecimal score;
+    /** 算法题定义标识；仅 ALGORITHM 类型使用。 */
+    private Long algorithmProblemId;
 
     private AssessmentQuestion(Long id, Long assessmentTimeId, Integer questionNo,
             QuestionType questionType, String title, QuestionContent content,
-            Long attachmentId, BigDecimal score) {
+            Long attachmentId, BigDecimal score, Long algorithmProblemId) {
         this.id = id;
         this.assessmentTimeId = assessmentTimeId;
         this.questionNo = questionNo;
@@ -55,22 +34,60 @@ public class AssessmentQuestion {
         this.content = content;
         this.attachmentId = attachmentId;
         this.score = score;
+        this.algorithmProblemId = algorithmProblemId;
     }
 
     public static AssessmentQuestion create(Long assessmentTimeId, Integer questionNo,
             QuestionType questionType, String title,
             QuestionContent content, Long attachmentId,
             BigDecimal score) {
+        return create(assessmentTimeId, questionNo, questionType, title, content, attachmentId, score, null);
+    }
+
+    public static AssessmentQuestion create(Long assessmentTimeId, Integer questionNo,
+            QuestionType questionType, String title,
+            QuestionContent content, Long attachmentId,
+            BigDecimal score, Long algorithmProblemId) {
+        validateProblemAssociation(questionType, algorithmProblemId);
         return new AssessmentQuestion(null, assessmentTimeId, questionNo, questionType,
-                title, content, attachmentId, score);
+                title, content, attachmentId, score, algorithmProblemId);
+    }
+
+    public static AssessmentQuestion createAlgorithm(Long assessmentTimeId, Integer questionNo,
+            String title, Long algorithmProblemId, Long attachmentId, BigDecimal score) {
+        return create(
+                assessmentTimeId,
+                questionNo,
+                QuestionType.ALGORITHM,
+                title,
+                null,
+                attachmentId,
+                score,
+                algorithmProblemId);
     }
 
     public static AssessmentQuestion reconstruct(Long id, Long assessmentTimeId,
             Integer questionNo, QuestionType questionType,
             String title, QuestionContent content,
             Long attachmentId, BigDecimal score) {
+        return reconstruct(
+                id,
+                assessmentTimeId,
+                questionNo,
+                questionType,
+                title,
+                content,
+                attachmentId,
+                score,
+                null);
+    }
+
+    public static AssessmentQuestion reconstruct(Long id, Long assessmentTimeId,
+            Integer questionNo, QuestionType questionType,
+            String title, QuestionContent content,
+            Long attachmentId, BigDecimal score, Long algorithmProblemId) {
         return new AssessmentQuestion(id, assessmentTimeId, questionNo, questionType,
-                title, content, attachmentId, score);
+                title, content, attachmentId, score, algorithmProblemId);
     }
 
     public void update(Integer questionNo, QuestionType questionType, String title,
@@ -92,6 +109,15 @@ public class AssessmentQuestion {
         }
         if (score != null) {
             this.score = score;
+        }
+    }
+
+    private static void validateProblemAssociation(QuestionType questionType, Long algorithmProblemId) {
+        if (questionType == QuestionType.ALGORITHM && algorithmProblemId == null) {
+            throw new BadRequest("算法题必须关联算法题库题目");
+        }
+        if (questionType != QuestionType.ALGORITHM && algorithmProblemId != null) {
+            throw new BadRequest("非算法题不能关联算法题库题目");
         }
     }
 }

@@ -139,8 +139,10 @@ class AdminAssessmentQuestionControllerIntegrationTest extends APIIntegrationTes
     void createQuestion_asSuperAdmin_shouldReturnCreatedQuestion() throws Exception {
         when(
                 assessmentQuestionAppService
-                        .createQuestion(any(AssessmentQuestionCommands.CreateAssessmentQuestionCommand.class)))
-                                .thenReturn(questionResult());
+                        .createAlgorithmQuestion(
+                                any(Long.class),
+                                any(AssessmentQuestionCommands.CreateAssessmentQuestionCommand.class)))
+                                        .thenReturn(questionResult());
         when(responseConverter.toDTO(any(AssessmentQuestionResult.class))).thenReturn(questionDTO());
 
         CreateQuestionRequestDTO request = CreateQuestionRequestDTO.builder()
@@ -168,8 +170,10 @@ class AdminAssessmentQuestionControllerIntegrationTest extends APIIntegrationTes
     void createQuestion_whenDuplicate_shouldReturn409() throws Exception {
         when(
                 assessmentQuestionAppService
-                        .createQuestion(any(AssessmentQuestionCommands.CreateAssessmentQuestionCommand.class)))
-                                .thenThrow(new DataConflict("题号重复"));
+                        .createAlgorithmQuestion(
+                                any(Long.class),
+                                any(AssessmentQuestionCommands.CreateAssessmentQuestionCommand.class)))
+                                        .thenThrow(new DataConflict("题号重复"));
 
         CreateQuestionRequestDTO request = CreateQuestionRequestDTO.builder()
                 .assessmentTimeId(1L)

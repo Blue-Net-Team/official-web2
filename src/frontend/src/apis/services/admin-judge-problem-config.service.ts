@@ -134,4 +134,32 @@ export const adminJudgeProblemConfigService = {
     )
     return response.data
   },
+
+  async getProblem(problemId: number): Promise<ResponseMessage<JudgeProblemConfigDTO>> {
+    return (await apiClient.get(`/admin/judge/problems/${problemId}/config`)).data
+  },
+
+  async upsertProblem(
+    problemId: number,
+    data: UpsertJudgeProblemConfigRequestDTO
+  ): Promise<ResponseMessage<JudgeProblemConfigDTO>> {
+    return (await apiClient.put(`/admin/judge/problems/${problemId}/config`, data)).data
+  },
+
+  async requestProblemGeneration(problemId: number): Promise<ResponseMessage<void>> {
+    return (await apiClient.post(`/admin/judge/problems/${problemId}/config/generation-tasks`)).data
+  },
+
+  async confirmProblemLanguageLimit(
+    problemId: number,
+    language: ProgrammingLanguage,
+    data: ConfirmJudgeLanguageLimitRequestDTO
+  ): Promise<ResponseMessage<void>> {
+    return (
+      await apiClient.put(
+        `/admin/judge/problems/${problemId}/config/language-limits/${language}`,
+        data
+      )
+    ).data
+  },
 }

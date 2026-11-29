@@ -8,6 +8,7 @@ import com.bluenet.web.domain.exception.DataNotFound;
 import com.bluenet.web.domain.exception.Forbidden;
 import com.bluenet.web.domain.exception.GlobalException;
 import com.bluenet.web.domain.model.entity.AlgorithmJudgeCaseResult;
+import com.bluenet.web.domain.model.entity.AlgorithmProblem;
 import com.bluenet.web.domain.model.entity.AlgorithmJudgeJob;
 import com.bluenet.web.domain.model.enumerate.AlgorithmTestcaseType;
 import com.bluenet.web.domain.model.enumerate.JudgeCaseStatus;
@@ -21,6 +22,7 @@ import com.bluenet.web.domain.model.entity.AssessmentTime;
 import com.bluenet.web.domain.model.entity.User;
 import com.bluenet.web.domain.model.vo.question_content.AlgorithmContent;
 import com.bluenet.web.domain.repository.AlgorithmJudgeCaseResultRepository;
+import com.bluenet.web.domain.repository.AlgorithmProblemRepository;
 import com.bluenet.web.domain.repository.AlgorithmJudgeJobRepository;
 import com.bluenet.web.domain.repository.AssessmentAnswerRepository;
 import com.bluenet.web.domain.repository.AssessmentSessionRepository;
@@ -60,6 +62,7 @@ public class AlgorithmJudgeAppServiceImpl implements AlgorithmJudgeAppService {
     private final AlgorithmJudgeCaseResultRepository algorithmJudgeCaseResultRepository;
     private final AlgorithmJudgeJobPublisher algorithmJudgeJobPublisher;
     private final JudgeLanguageLimitRepository judgeLanguageLimitRepository;
+    private final AlgorithmProblemRepository algorithmProblemRepository;
 
     /**
      * 执行算法运行。
@@ -74,7 +77,7 @@ public class AlgorithmJudgeAppServiceImpl implements AlgorithmJudgeAppService {
         User currentUser = getCurrentUser();
         AssessmentQuestion question = assessmentQuestionRepository.findById(command.questionId())
                 .orElseThrow(() -> new DataNotFound("题目不存在，ID: " + command.questionId()));
-        AlgorithmContent content = validateAlgorithmQuestion(question);
+        AlgorithmContent content = resolveAlgorithmContent(question);
         validateCandidateCanUseQuestion(currentUser, question);
         validateLanguage(content, command.language());
 
@@ -117,10 +120,10 @@ public class AlgorithmJudgeAppServiceImpl implements AlgorithmJudgeAppService {
         User currentUser = getCurrentUser();
         AssessmentQuestion question = assessmentQuestionRepository.findById(command.questionId())
                 .orElseThrow(() -> new DataNotFound("题目不存在，ID: " + command.questionId()));
-        AlgorithmContent content = validateAlgorithmQuestion(question);
+        AlgorithmContent content = resolveAlgorithmContent(question);
         validateCandidateCanUseQuestion(currentUser, question);
         validateLanguage(content, command.language());
-        validateFormalLanguageLimit(question.getId(), command.language());
+        validateFormalLanguageLimit(question.getAlgorithmProblemId(), command.language());
         if (command.content() == null || command.content().isBlank()) {
             throw new BadRequest("源代码不能为空");
         }
@@ -185,12 +188,13 @@ public class AlgorithmJudgeAppServiceImpl implements AlgorithmJudgeAppService {
         return currentUser;
     }
 
-    private AlgorithmContent validateAlgorithmQuestion(AssessmentQuestion question) {
-        if (question.getQuestionType() != QuestionType.ALGORITHM
-                || !(question.getContent()instanceof AlgorithmContent content)) {
+    private AlgorithmContent resolveAlgorithmContent(AssessmentQuestion question) {
+        if (question.getQuestionType() != QuestionType.ALGORITHM || question.getAlgorithmProblemId() == null) {
             throw new BadRequest("题目不是算法题");
         }
-        return content;
+        AlgorithmProblem problem = algorithmProblemRepository.findById(question.getAlgorithmProblemId())
+                .orElseThrow(() -> new DataNotFound("考核关联的算法题不存在"));
+        return problem.getContent();
     }
 
     private void validateCandidateCanUseQuestion(User user, AssessmentQuestion question) {
@@ -227,7 +231,7 @@ public class AlgorithmJudgeAppServiceImpl implements AlgorithmJudgeAppService {
     }
 
     private void validateFormalLanguageLimit(Long questionId, ProgrammingLanguage language) {
-        boolean exists = judgeLanguageLimitRepository.existsConfirmedByQuestionIdAndLanguage(
+        boolean exists = judgeLanguageLimitRepository.existsConfirmedByProblemIdAndLanguage(
                 questionId,
                 language.getValue());
         if (!exists) {
