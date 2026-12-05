@@ -320,7 +320,10 @@ public class FormalJudgeWorkflow {
             if (result.exitCode() != 0) {
                 return new CaseVerdict("RE", result, "程序运行错误");
             }
-            if (compareOutput && !normalizeOutput(result.stdout()).equals(normalizeOutput(bundle.expectedOutput()))) {
+            if (!compareOutput) {
+                return new CaseVerdict("SUCCESS", result, "执行成功，不比较答案");
+            }
+            if (!normalizeOutput(result.stdout()).equals(normalizeOutput(bundle.expectedOutput()))) {
                 return new CaseVerdict("WA", result, "答案错误");
             }
             return new CaseVerdict("AC", result, "通过");

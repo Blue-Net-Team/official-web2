@@ -14,7 +14,8 @@ public enum JudgeCaseStatus implements ValueEnum {
     TLE("TLE", "超时"),
     RE("RE", "运行错误"),
     CE("CE", "编译错误"),
-    MLE("MLE", "内存超限");
+    MLE("MLE", "内存超限"),
+    SUCCESS("SUCCESS", "执行成功（不比较答案）");
 
     private final String value;
     private final String description;

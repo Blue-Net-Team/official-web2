@@ -279,6 +279,27 @@ class FormalJudgeWorkflowTest {
                 .tags("scene", "PRACTICE").counter().count()).isEqualTo(1);
     }
 
+    @Test
+    void customRunShouldReportSuccessWithoutCorrectnessJudgement() {
+        JudgeJobRecord job = job(JOB_ID, null, "CUSTOM_RUN");
+        job.setAnswerId(null);
+        job.setAssessmentTimeId(null);
+        job.setScene("PRACTICE");
+        job.setProblemId(PROBLEM_ID);
+        job.setCustomInput("7 8");
+        when(judgeJobRepository.findById(JOB_ID)).thenReturn(Optional.of(job));
+        when(sandboxCodeRunner.run(eq("python"), any(), any(), anyInt(), anyInt(), anyInt()))
+                .thenReturn(createResult(0, "15", false, 12, 100, null));
+
+        workflow.handle(JOB_ID);
+
+        ArgumentCaptor<JudgeCaseResultWrite> captor = ArgumentCaptor.forClass(JudgeCaseResultWrite.class);
+        verify(judgeResultRepository).insertCaseResult(captor.capture());
+        assertThat(captor.getValue().getStatus()).isEqualTo("SUCCESS");
+        assertThat(captor.getValue().getExpectedOutput()).isEmpty();
+        verify(judgeResultRepository, never()).insertAssessmentJudgement(any());
+    }
+
     private JudgeJobRecord job(Long id, Long questionId, String testcaseType) {
         JudgeJobRecord job = new JudgeJobRecord();
         job.setId(id);

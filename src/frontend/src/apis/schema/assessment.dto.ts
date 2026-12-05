@@ -23,7 +23,7 @@ export type JudgeJobStatus =
   | 'FAILED_REVIEW_REQUIRED'
 
 /** 判题用例状态 */
-export type JudgeCaseStatus = 'AC' | 'WA' | 'TLE' | 'RE' | 'CE' | 'MLE'
+export type JudgeCaseStatus = 'AC' | 'WA' | 'TLE' | 'RE' | 'CE' | 'MLE' | 'SUCCESS'
 
 /** 算法运行用例类型 */
 export type AlgorithmTestcaseType = 'DEFAULT_RUN' | 'CUSTOM_RUN' | 'FORMAL'
