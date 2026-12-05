@@ -61,6 +61,9 @@ const NavBar = () => {
       case 'enroll':
         router.push('/enroll')
         return
+      case 'algorithmProblem':
+        router.push('/algorithm-problem')
+        return
       case 'assessment':
         router.push('/assessment')
         return

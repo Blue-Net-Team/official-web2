@@ -22,4 +22,14 @@ public interface AlgorithmJudgeJobRepository {
      */
     Optional<AlgorithmJudgeJob> findById(Long id);
 
+    Optional<AlgorithmJudgeJob> findByPracticeSubmissionId(Long practiceSubmissionId);
+
+    boolean existsActivePracticeByProblemId(Long problemId);
+
+    java.util.List<Long> findPracticeIdsByProblemId(Long problemId);
+
+    void deletePracticeByProblemId(Long problemId);
+
+    long countActiveByUserIdAndScene(Long userId, com.bluenet.web.domain.model.enumerate.AlgorithmJudgeScene scene);
+
 }

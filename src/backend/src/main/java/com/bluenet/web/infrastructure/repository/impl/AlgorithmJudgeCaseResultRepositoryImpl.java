@@ -35,4 +35,11 @@ public class AlgorithmJudgeCaseResultRepositoryImpl implements AlgorithmJudgeCas
         List<AlgorithmJudgeCaseResultDO> dataObjects = algorithmJudgeCaseResultMapper.selectByJudgeJobId(judgeJobId);
         return converter.toEntityList(dataObjects);
     }
+
+    @Override
+    public void deleteByJudgeJobIds(List<Long> judgeJobIds) {
+        if (!judgeJobIds.isEmpty()) {
+            algorithmJudgeCaseResultMapper.deleteByJudgeJobIds(judgeJobIds);
+        }
+    }
 }

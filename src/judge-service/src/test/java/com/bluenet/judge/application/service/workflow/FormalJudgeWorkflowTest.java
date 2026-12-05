@@ -12,7 +12,9 @@ import com.bluenet.judge.infrastructure.repository.dataobject.JudgeCaseResultWri
 import com.bluenet.judge.infrastructure.repository.dataobject.JudgeJobRecord;
 import com.bluenet.judge.infrastructure.repository.dataobject.JudgeLanguageLimitRecord;
 import com.bluenet.judge.infrastructure.repository.dataobject.JudgeTestCaseRecord;
+import com.bluenet.judge.infrastructure.repository.dataobject.PracticeSubmissionResultWrite;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -58,16 +60,19 @@ class FormalJudgeWorkflowTest {
     private SandboxCodeRunner sandboxCodeRunner;
 
     private FormalJudgeWorkflow workflow;
+    private SimpleMeterRegistry meterRegistry;
 
     @BeforeEach
     void setUp() {
+        meterRegistry = new SimpleMeterRegistry();
         workflow = new FormalJudgeWorkflow(
                 judgeJobRepository,
                 judgeMetadataRepository,
                 formalTestcaseLoader,
                 judgeResultRepository,
                 sandboxCodeRunner,
-                new ObjectMapper());
+                new ObjectMapper(),
+                meterRegistry);
     }
 
     @Test
@@ -242,6 +247,36 @@ class FormalJudgeWorkflowTest {
         verify(judgeResultRepository, org.mockito.Mockito.times(2)).insertAssessmentJudgement(judgements.capture());
         assertThat(judgements.getAllValues()).extracting(AssessmentJudgementWrite::getQuestionId)
                 .containsExactly(QUESTION_ID, 11L);
+    }
+
+    @Test
+    void practiceFormalShouldUseDirectProblemAndOnlyUpdatePracticeSubmission() {
+        JudgeJobRecord job = job(JOB_ID, null, "FORMAL");
+        job.setAnswerId(null);
+        job.setAssessmentTimeId(null);
+        job.setScene("PRACTICE");
+        job.setProblemId(PROBLEM_ID);
+        job.setPracticeSubmissionId(500L);
+        when(judgeJobRepository.findById(JOB_ID)).thenReturn(Optional.of(job));
+        when(judgeMetadataRepository.findConfirmedLimit(PROBLEM_ID, "python"))
+                .thenReturn(Optional.of(createLimit()));
+        when(judgeMetadataRepository.findCurrentTestCases(PROBLEM_ID)).thenReturn(List.of(createTestCaseRecord()));
+        when(formalTestcaseLoader.load(any())).thenReturn(List.of(createBundle("1 2", "3")));
+        when(sandboxCodeRunner.run(eq("python"), any(), any(), anyInt(), anyInt(), anyInt()))
+                .thenReturn(createResult(0, "4", false, 23, 2048, null));
+
+        workflow.handle(JOB_ID);
+
+        ArgumentCaptor<PracticeSubmissionResultWrite> captor = ArgumentCaptor
+                .forClass(PracticeSubmissionResultWrite.class);
+        verify(judgeResultRepository).completePracticeSubmission(captor.capture());
+        assertThat(captor.getValue().submissionId()).isEqualTo(500L);
+        assertThat(captor.getValue().resultCode()).isEqualTo("WA");
+        assertThat(captor.getValue().maxTimeUsedMs()).isEqualTo(23);
+        verify(judgeResultRepository, never()).insertAssessmentJudgement(any());
+        verify(judgeMetadataRepository, never()).findProblemIdByQuestionId(any());
+        assertThat(meterRegistry.get("algorithm.judge.jobs.executed")
+                .tags("scene", "PRACTICE").counter().count()).isEqualTo(1);
     }
 
     private JudgeJobRecord job(Long id, Long questionId, String testcaseType) {

@@ -93,10 +93,11 @@ public class AlgorithmJudgeAppServiceImpl implements AlgorithmJudgeAppService {
             throw new BadRequest("题目未配置默认运行用例或题面样例");
         }
 
-        AlgorithmJudgeJob job = AlgorithmJudgeJob.create(
+        AlgorithmJudgeJob job = AlgorithmJudgeJob.createAssessment(
                 null,
                 question.getId(),
                 question.getAssessmentTimeId(),
+                question.getAlgorithmProblemId(),
                 currentUser.getId(),
                 command.language(),
                 command.sourceCode(),
@@ -129,10 +130,11 @@ public class AlgorithmJudgeAppServiceImpl implements AlgorithmJudgeAppService {
         }
 
         AssessmentAnswer answer = saveOrUpdateAnswer(currentUser, question, command);
-        AlgorithmJudgeJob job = AlgorithmJudgeJob.create(
+        AlgorithmJudgeJob job = AlgorithmJudgeJob.createAssessment(
                 answer.getId(),
                 question.getId(),
                 question.getAssessmentTimeId(),
+                question.getAlgorithmProblemId(),
                 currentUser.getId(),
                 command.language(),
                 command.content(),

@@ -2,6 +2,7 @@ package com.bluenet.judge.infrastructure.repository;
 
 import com.bluenet.judge.infrastructure.repository.dataobject.AssessmentJudgementWrite;
 import com.bluenet.judge.infrastructure.repository.dataobject.JudgeCaseResultWrite;
+import com.bluenet.judge.infrastructure.repository.dataobject.PracticeSubmissionResultWrite;
 import com.bluenet.judge.infrastructure.repository.mapper.JudgeResultMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -47,5 +48,17 @@ public class JudgeResultRepository {
      */
     public void insertAssessmentJudgement(AssessmentJudgementWrite judgement) {
         judgeResultMapper.insertAssessmentJudgement(judgement);
+    }
+
+    public void completePracticeSubmission(PracticeSubmissionResultWrite result) {
+        judgeResultMapper.completePracticeSubmission(result);
+    }
+
+    public void markPracticeSubmissionReviewRequired(Long submissionId, String message) {
+        judgeResultMapper.markPracticeSubmissionReviewRequired(submissionId, message);
+    }
+
+    public void markPracticeSubmissionRunning(Long submissionId) {
+        judgeResultMapper.markPracticeSubmissionRunning(submissionId);
     }
 }

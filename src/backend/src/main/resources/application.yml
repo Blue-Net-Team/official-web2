@@ -140,6 +140,15 @@ judge:
   storage:
     bucket: ${JUDGE_STORAGE_BUCKET:bluenet-judge}
 
+# 算法练习配置
+algorithm:
+  practice:
+    run-interval-ms: ${ALGORITHM_PRACTICE_RUN_INTERVAL_MS:1000}
+    submit-interval-ms: ${ALGORITHM_PRACTICE_SUBMIT_INTERVAL_MS:2000}
+    max-inflight: ${ALGORITHM_PRACTICE_MAX_INFLIGHT:2}
+    max-source-bytes: ${ALGORITHM_PRACTICE_MAX_SOURCE_BYTES:65536}
+    max-custom-input-bytes: ${ALGORITHM_PRACTICE_MAX_CUSTOM_INPUT_BYTES:16384}
+
 # 系统用户配置
 system-user:
   username: ${SYSTEM_USER_USERNAME:system}

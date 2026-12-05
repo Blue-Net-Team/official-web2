@@ -24,6 +24,13 @@ public class AlgorithmJudgeQueueConfig {
     /** 测试数据生成路由键。用于将测试数据生成消息绑定到 {@link #ALGORITHM_TEST_DATA_QUEUE}。 */
     public static final String TEST_DATA_ROUTING_KEY = "judge.test-data";
 
+    /** 练习正式提交队列。 */
+    public static final String ALGORITHM_PRACTICE_FORMAL_QUEUE = "algorithm.practice.formal";
+    /** 练习调试运行队列。 */
+    public static final String ALGORITHM_PRACTICE_RUN_QUEUE = "algorithm.practice.run";
+    public static final String PRACTICE_FORMAL_ROUTING_KEY = "practice.formal";
+    public static final String PRACTICE_RUN_ROUTING_KEY = "practice.run";
+
     @Bean
     public DirectExchange algorithmJudgeExchange() {
         // Judge tasks share one durable exchange; payloads stay small and contain only
@@ -64,9 +71,28 @@ public class AlgorithmJudgeQueueConfig {
     }
 
     @Bean
-    public Binding algorithmTestDataBinding(Queue algorithmTestDataQueue, DirectExchange algorithmJudgeExchange) {
-        return BindingBuilder.bind(algorithmTestDataQueue)
+    public Queue algorithmPracticeFormalQueue() {
+        return new Queue(ALGORITHM_PRACTICE_FORMAL_QUEUE, true);
+    }
+
+    @Bean
+    public Queue algorithmPracticeRunQueue() {
+        return new Queue(ALGORITHM_PRACTICE_RUN_QUEUE, true);
+    }
+
+    @Bean
+    public Binding algorithmPracticeFormalBinding(
+            Queue algorithmPracticeFormalQueue, DirectExchange algorithmJudgeExchange) {
+        return BindingBuilder.bind(algorithmPracticeFormalQueue)
                 .to(algorithmJudgeExchange)
-                .with(TEST_DATA_ROUTING_KEY);
+                .with(PRACTICE_FORMAL_ROUTING_KEY);
+    }
+
+    @Bean
+    public Binding algorithmPracticeRunBinding(
+            Queue algorithmPracticeRunQueue, DirectExchange algorithmJudgeExchange) {
+        return BindingBuilder.bind(algorithmPracticeRunQueue)
+                .to(algorithmJudgeExchange)
+                .with(PRACTICE_RUN_ROUTING_KEY);
     }
 }

@@ -18,6 +18,12 @@ public class JudgeJobRecord {
      */
     private Long id;
     /**
+     * 判题业务场景：ASSESSMENT/PRACTICE；迁移前测试记录允许为空并按考核兼容。
+     */
+    private String scene;
+    private Long problemId;
+    private Long practiceSubmissionId;
+    /**
      * 正式提交答案主键。
      */
     private Long answerId;

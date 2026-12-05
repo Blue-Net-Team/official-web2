@@ -30,18 +30,30 @@ export const getMenuItems = (roleLevel: number): MenuItem[] => {
       })
       break
     case 0: // 考核用户
-      defaultItems.push({
-        label: '考核中心',
-        key: 'assessment',
-      })
+      defaultItems.push(
+        {
+          label: '算法题库',
+          key: 'algorithmProblem',
+        },
+        {
+          label: '考核中心',
+          key: 'assessment',
+        }
+      )
       break
     case 1: // 团队成员
     case 2: // 方向管理员
     case 3: // 超级管理员
-      defaultItems.push({
-        label: '管理平台',
-        key: 'managementPlatform',
-      })
+      defaultItems.push(
+        {
+          label: '算法题库',
+          key: 'algorithmProblem',
+        },
+        {
+          label: '管理平台',
+          key: 'managementPlatform',
+        }
+      )
       break
   }
 

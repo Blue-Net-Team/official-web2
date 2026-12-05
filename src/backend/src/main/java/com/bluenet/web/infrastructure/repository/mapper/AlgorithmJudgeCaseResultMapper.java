@@ -17,4 +17,6 @@ public interface AlgorithmJudgeCaseResultMapper extends BaseMapper<AlgorithmJudg
      * @return 满足条件的算法评测用例结果 结果集合。
      */
     List<AlgorithmJudgeCaseResultDO> selectByJudgeJobId(@Param("judgeJobId") Long judgeJobId);
+
+    void deleteByJudgeJobIds(@Param("judgeJobIds") List<Long> judgeJobIds);
 }

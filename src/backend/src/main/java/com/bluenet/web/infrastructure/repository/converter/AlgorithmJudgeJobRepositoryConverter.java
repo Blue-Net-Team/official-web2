@@ -24,6 +24,9 @@ public class AlgorithmJudgeJobRepositoryConverter {
         }
         return AlgorithmJudgeJobDO.builder()
                 .id(entity.getId())
+                .scene(entity.getScene())
+                .problemId(entity.getProblemId())
+                .practiceSubmissionId(entity.getPracticeSubmissionId())
                 .answerId(entity.getAnswerId())
                 .questionId(entity.getQuestionId())
                 .assessmentTimeId(entity.getAssessmentTimeId())
@@ -52,6 +55,9 @@ public class AlgorithmJudgeJobRepositoryConverter {
         }
         return AlgorithmJudgeJob.reconstruct(
                 dataObject.getId(),
+                dataObject.getScene(),
+                dataObject.getProblemId(),
+                dataObject.getPracticeSubmissionId(),
                 dataObject.getAnswerId(),
                 dataObject.getQuestionId(),
                 dataObject.getAssessmentTimeId(),

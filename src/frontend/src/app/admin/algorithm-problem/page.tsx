@@ -143,13 +143,23 @@ export default function AlgorithmProblemBankPage() {
                 problem.id,
                 problem.scope === 'BANK' ? 'PRIVATE' : 'BANK'
               )
-              messageApi.success(problem.scope === 'BANK' ? '已取消公共收录' : '已收录公共题库')
+              messageApi.success(
+                problem.scope === 'BANK'
+                  ? '已取消公共收录，练习历史不再对考生开放'
+                  : '已收录公共题库，READY 后将对所有登录用户开放练习'
+              )
               await refresh()
             }}
           >
             {problem.scope === 'BANK' ? '取消收录' : '收录'}
           </Button>
-          <Popconfirm title="确认删除该算法题？" onConfirm={() => remove(problem)}>
+          <Popconfirm
+            title="确认永久删除该算法题？"
+            description="将同时删除全部练习提交、判题任务和用例结果；存在活动练习任务时需稍后重试。"
+            okText="永久删除"
+            cancelText="取消"
+            onConfirm={() => remove(problem)}
+          >
             <Button size="small" type="link" danger disabled={problem.referenceCount > 0}>
               删除
             </Button>

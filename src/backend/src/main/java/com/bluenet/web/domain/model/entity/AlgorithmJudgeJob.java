@@ -1,5 +1,6 @@
 package com.bluenet.web.domain.model.entity;
 
+import com.bluenet.web.domain.model.enumerate.AlgorithmJudgeScene;
 import com.bluenet.web.domain.model.enumerate.AlgorithmTestcaseType;
 import com.bluenet.web.domain.model.enumerate.JudgeJobStatus;
 import com.bluenet.web.domain.model.enumerate.ProgrammingLanguage;
@@ -10,100 +11,42 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
-/**
- * Tracks algorithm run and formal submission jobs at queue/worker level.
- */
+/** 考核与练习共用的异步算法判题执行任务。 */
 @Data
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class AlgorithmJudgeJob {
-    /**
-     * 当前对象在系统中的唯一标识。
-     */
     private Long id;
-    /**
-     * 考核作答记录标识。
-     */
+    private AlgorithmJudgeScene scene;
+    private Long problemId;
+    private Long practiceSubmissionId;
     private Long answerId;
-    /**
-     * 考核题目标识。
-     */
     private Long questionId;
-    /**
-     * 所属考核场次或考核时间配置标识。
-     */
     private Long assessmentTimeId;
-    /**
-     * 关联用户标识。
-     */
     private Long userId;
-    /**
-     * 提交代码使用的编程语言。
-     */
     private ProgrammingLanguage language;
-    /**
-     * 候选人提交的算法源代码。
-     */
     private String sourceCode;
-    /**
-     * 评测用例类型，例如示例、自测或正式用例。
-     */
     private AlgorithmTestcaseType testcaseType;
-    /**
-     * 候选人自定义运行算法代码时输入的数据。
-     */
     private String customInput;
-    /**
-     * 当前业务流程、任务或记录的状态。
-     */
     private JudgeJobStatus status;
-    /**
-     * 评测任务已经重试的次数。
-     */
     private Integer retryCount;
-    /**
-     * 评测任务允许的最大重试次数。
-     */
     private Integer maxRetryCount;
-    /**
-     * 任务状态的补充说明。
-     */
     private String statusMessage;
-    /**
-     * 任务开始执行时间。
-     */
     private LocalDateTime startedAt;
-    /**
-     * 任务执行完成时间。
-     */
     private LocalDateTime finishedAt;
-    /**
-     * 记录创建时间。
-     */
     private LocalDateTime createdAt;
-    /**
-     * 记录最后更新时间。
-     */
     private LocalDateTime updatedAt;
 
     private AlgorithmJudgeJob(
-            Long id,
-            Long answerId,
-            Long questionId,
-            Long assessmentTimeId,
-            Long userId,
-            ProgrammingLanguage language,
-            String sourceCode,
-            AlgorithmTestcaseType testcaseType,
-            String customInput,
-            JudgeJobStatus status,
-            Integer retryCount,
-            Integer maxRetryCount,
-            String statusMessage,
-            LocalDateTime startedAt,
-            LocalDateTime finishedAt,
-            LocalDateTime createdAt,
-            LocalDateTime updatedAt) {
+            Long id, AlgorithmJudgeScene scene, Long problemId, Long practiceSubmissionId,
+            Long answerId, Long questionId, Long assessmentTimeId, Long userId,
+            ProgrammingLanguage language, String sourceCode, AlgorithmTestcaseType testcaseType,
+            String customInput, JudgeJobStatus status, Integer retryCount, Integer maxRetryCount,
+            String statusMessage, LocalDateTime startedAt, LocalDateTime finishedAt,
+            LocalDateTime createdAt, LocalDateTime updatedAt) {
         this.id = id;
+        this.scene = scene;
+        this.problemId = problemId;
+        this.practiceSubmissionId = practiceSubmissionId;
         this.answerId = answerId;
         this.questionId = questionId;
         this.assessmentTimeId = assessmentTimeId;
@@ -122,25 +65,55 @@ public class AlgorithmJudgeJob {
         this.updatedAt = updatedAt;
     }
 
-    /**
-     * 构造新算法评测任务 —— 带领域校验
-     */
+    /** 兼容原有考核调用；新代码应使用 createAssessment 显式提供 problemId。 */
     public static AlgorithmJudgeJob create(
-            Long answerId,
-            Long questionId,
-            Long assessmentTimeId,
-            Long userId,
-            ProgrammingLanguage language,
-            String sourceCode,
-            AlgorithmTestcaseType testcaseType,
+            Long answerId, Long questionId, Long assessmentTimeId, Long userId,
+            ProgrammingLanguage language, String sourceCode, AlgorithmTestcaseType testcaseType,
             String customInput) {
-        if (language == null) {
-            throw new IllegalArgumentException("编程语言不能为空");
+        return createAssessment(
+                answerId,
+                questionId,
+                assessmentTimeId,
+                null,
+                userId,
+                language,
+                sourceCode,
+                testcaseType,
+                customInput,
+                true);
+    }
+
+    public static AlgorithmJudgeJob createAssessment(
+            Long answerId, Long questionId, Long assessmentTimeId, Long problemId, Long userId,
+            ProgrammingLanguage language, String sourceCode, AlgorithmTestcaseType testcaseType,
+            String customInput) {
+        return createAssessment(
+                answerId,
+                questionId,
+                assessmentTimeId,
+                problemId,
+                userId,
+                language,
+                sourceCode,
+                testcaseType,
+                customInput,
+                false);
+    }
+
+    private static AlgorithmJudgeJob createAssessment(
+            Long answerId, Long questionId, Long assessmentTimeId, Long problemId, Long userId,
+            ProgrammingLanguage language, String sourceCode, AlgorithmTestcaseType testcaseType,
+            String customInput, boolean legacy) {
+        validateCommon(userId, language, sourceCode, testcaseType);
+        if (questionId == null || assessmentTimeId == null) {
+            throw new IllegalArgumentException("考核判题任务必须关联考核题和考核时间");
         }
-        if (sourceCode == null || sourceCode.isBlank()) {
-            throw new IllegalArgumentException("源代码不能为空");
+        if (!legacy && problemId == null) {
+            throw new IllegalArgumentException("考核判题任务必须关联算法题");
         }
-        return new AlgorithmJudgeJob(
+        return pending(
+                AlgorithmJudgeScene.ASSESSMENT,
+                problemId,
                 null,
                 answerId,
                 questionId,
@@ -149,40 +122,74 @@ public class AlgorithmJudgeJob {
                 language,
                 sourceCode,
                 testcaseType,
-                TestcaseTextSanitizer.sanitize(customInput),
-                JudgeJobStatus.PENDING,
-                0,
-                3,
-                "等待判题",
-                null,
-                null,
-                null,
-                null);
+                customInput);
     }
 
-    /**
-     * 从数据库重建 —— 跳过创建校验
-     */
-    public static AlgorithmJudgeJob reconstruct(
-            Long id,
-            Long answerId,
-            Long questionId,
-            Long assessmentTimeId,
-            Long userId,
-            ProgrammingLanguage language,
-            String sourceCode,
-            AlgorithmTestcaseType testcaseType,
-            String customInput,
-            JudgeJobStatus status,
-            Integer retryCount,
-            Integer maxRetryCount,
-            String statusMessage,
-            LocalDateTime startedAt,
-            LocalDateTime finishedAt,
-            LocalDateTime createdAt,
-            LocalDateTime updatedAt) {
+    public static AlgorithmJudgeJob createPractice(
+            Long problemId, Long practiceSubmissionId, Long userId, ProgrammingLanguage language,
+            String sourceCode, AlgorithmTestcaseType testcaseType, String customInput) {
+        validateCommon(userId, language, sourceCode, testcaseType);
+        if (problemId == null) {
+            throw new IllegalArgumentException("练习判题任务必须关联算法题");
+        }
+        if (testcaseType == AlgorithmTestcaseType.FORMAL && practiceSubmissionId == null) {
+            throw new IllegalArgumentException("正式练习任务必须关联练习提交");
+        }
+        if (testcaseType != AlgorithmTestcaseType.FORMAL && practiceSubmissionId != null) {
+            throw new IllegalArgumentException("调试运行不能关联练习提交");
+        }
+        return pending(
+                AlgorithmJudgeScene.PRACTICE,
+                problemId,
+                practiceSubmissionId,
+                null,
+                null,
+                null,
+                userId,
+                language,
+                sourceCode,
+                testcaseType,
+                customInput);
+    }
+
+    private static void validateCommon(
+            Long userId, ProgrammingLanguage language, String sourceCode, AlgorithmTestcaseType testcaseType) {
+        if (userId == null) {
+            throw new IllegalArgumentException("用户不能为空");
+        }
+        if (language == null) {
+            throw new IllegalArgumentException("编程语言不能为空");
+        }
+        if (sourceCode == null || sourceCode.isBlank()) {
+            throw new IllegalArgumentException("源代码不能为空");
+        }
+        if (testcaseType == null) {
+            throw new IllegalArgumentException("判题用例类型不能为空");
+        }
+    }
+
+    private static AlgorithmJudgeJob pending(
+            AlgorithmJudgeScene scene, Long problemId, Long practiceSubmissionId, Long answerId,
+            Long questionId, Long assessmentTimeId, Long userId, ProgrammingLanguage language,
+            String sourceCode, AlgorithmTestcaseType testcaseType, String customInput) {
         return new AlgorithmJudgeJob(
+                null, scene, problemId, practiceSubmissionId, answerId, questionId, assessmentTimeId,
+                userId, language, sourceCode, testcaseType, TestcaseTextSanitizer.sanitize(customInput),
+                JudgeJobStatus.PENDING, 0, 3, "等待判题", null, null, null, null);
+    }
+
+    /** 兼容旧考核存储转换。 */
+    public static AlgorithmJudgeJob reconstruct(
+            Long id, Long answerId, Long questionId, Long assessmentTimeId, Long userId,
+            ProgrammingLanguage language, String sourceCode, AlgorithmTestcaseType testcaseType,
+            String customInput, JudgeJobStatus status, Integer retryCount, Integer maxRetryCount,
+            String statusMessage, LocalDateTime startedAt, LocalDateTime finishedAt,
+            LocalDateTime createdAt, LocalDateTime updatedAt) {
+        return reconstruct(
                 id,
+                AlgorithmJudgeScene.ASSESSMENT,
+                null,
+                null,
                 answerId,
                 questionId,
                 assessmentTimeId,
@@ -201,40 +208,48 @@ public class AlgorithmJudgeJob {
                 updatedAt);
     }
 
-    /**
-     * 标记任务为运行中
-     */
+    public static AlgorithmJudgeJob reconstruct(
+            Long id, AlgorithmJudgeScene scene, Long problemId, Long practiceSubmissionId,
+            Long answerId, Long questionId, Long assessmentTimeId, Long userId,
+            ProgrammingLanguage language, String sourceCode, AlgorithmTestcaseType testcaseType,
+            String customInput, JudgeJobStatus status, Integer retryCount, Integer maxRetryCount,
+            String statusMessage, LocalDateTime startedAt, LocalDateTime finishedAt,
+            LocalDateTime createdAt, LocalDateTime updatedAt) {
+        return new AlgorithmJudgeJob(
+                id, scene, problemId, practiceSubmissionId, answerId, questionId, assessmentTimeId,
+                userId, language, sourceCode, testcaseType, customInput, status, retryCount, maxRetryCount,
+                statusMessage, startedAt, finishedAt, createdAt, updatedAt);
+    }
+
+    public boolean isActive() {
+        return status == JudgeJobStatus.PENDING || status == JudgeJobStatus.RUNNING
+                || status == JudgeJobStatus.RETRYING;
+    }
+
     public void markRunning() {
-        this.status = JudgeJobStatus.RUNNING;
-        this.startedAt = LocalDateTime.now();
-        this.statusMessage = "正在判题";
+        status = JudgeJobStatus.RUNNING;
+        startedAt = LocalDateTime.now();
+        statusMessage = "正在判题";
     }
 
-    /**
-     * 标记任务为成功完成
-     */
     public void markSucceeded() {
-        this.status = JudgeJobStatus.SUCCEEDED;
-        this.finishedAt = LocalDateTime.now();
-        this.statusMessage = "判题完成";
+        status = JudgeJobStatus.SUCCEEDED;
+        finishedAt = LocalDateTime.now();
+        statusMessage = "判题完成";
     }
 
-    /**
-     * 标记任务为需要重试或人工复核
-     */
     public void markRetryableOrReview(String message) {
-        int currentRetry = this.retryCount == null ? 0 : this.retryCount;
-        int maxRetry = this.maxRetryCount == null ? 3 : this.maxRetryCount;
-        this.retryCount = currentRetry + 1;
-        this.status = currentRetry + 1 >= maxRetry ? JudgeJobStatus.FAILED_REVIEW_REQUIRED : JudgeJobStatus.RETRYING;
-        this.statusMessage = message;
+        int currentRetry = retryCount == null ? 0 : retryCount;
+        int maxRetry = maxRetryCount == null ? 3 : maxRetryCount;
+        retryCount = currentRetry + 1;
+        status = currentRetry + 1 >= maxRetry
+                ? JudgeJobStatus.FAILED_REVIEW_REQUIRED
+                : JudgeJobStatus.RETRYING;
+        statusMessage = message;
     }
 
-    /**
-     * 标记任务为需要人工复核
-     */
     public void markReviewRequired(String message) {
-        this.status = JudgeJobStatus.FAILED_REVIEW_REQUIRED;
-        this.statusMessage = message;
+        status = JudgeJobStatus.FAILED_REVIEW_REQUIRED;
+        statusMessage = message;
     }
 }

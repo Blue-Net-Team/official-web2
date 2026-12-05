@@ -3,6 +3,7 @@ package com.bluenet.judge.infrastructure.repository.mapper;
 import com.bluenet.judge.infrastructure.repository.dataobject.AssessmentJudgementWrite;
 import com.bluenet.judge.infrastructure.repository.dataobject.JudgeCaseResultWrite;
 import org.apache.ibatis.annotations.Mapper;
+import com.bluenet.judge.infrastructure.repository.dataobject.PracticeSubmissionResultWrite;
 import org.apache.ibatis.annotations.Param;
 
 @Mapper
@@ -33,4 +34,10 @@ public interface JudgeResultMapper {
      * @return 无返回值。
      */
     void insertAssessmentJudgement(@Param("judgement") AssessmentJudgementWrite judgement);
+
+    void completePracticeSubmission(@Param("result") PracticeSubmissionResultWrite result);
+
+    void markPracticeSubmissionReviewRequired(@Param("submissionId") Long submissionId, @Param("message") String message);
+
+    void markPracticeSubmissionRunning(@Param("submissionId") Long submissionId);
 }

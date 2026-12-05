@@ -60,6 +60,13 @@ judge:
     run-judge-queue: ${JUDGE_RUN_QUEUE:algorithm.judge.run}
     # 运行判题 routing key。
     run-judge-routing-key: ${JUDGE_RUN_ROUTING_KEY:judge.run}
+    # 练习与考核使用独立队列和消费者容量。
+    practice-formal-queue: ${JUDGE_PRACTICE_FORMAL_QUEUE:algorithm.practice.formal}
+    practice-run-queue: ${JUDGE_PRACTICE_RUN_QUEUE:algorithm.practice.run}
+    practice-formal-routing-key: ${JUDGE_PRACTICE_FORMAL_ROUTING_KEY:practice.formal}
+    practice-run-routing-key: ${JUDGE_PRACTICE_RUN_ROUTING_KEY:practice.run}
+    practice-concurrency: ${JUDGE_PRACTICE_CONCURRENCY:1}
+    practice-prefetch: ${JUDGE_PRACTICE_PREFETCH:2}
   storage:
     # 同一 OSS 服务下的判题专用 bucket，与主应用业务文件 bucket 隔离。
     bucket: ${JUDGE_STORAGE_BUCKET:bluenet-judge}

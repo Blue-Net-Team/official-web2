@@ -10,6 +10,9 @@ import com.bluenet.web.domain.model.entity.AssessmentQuestion;
 import com.bluenet.web.domain.model.entity.JudgeProblemConfig;
 import com.bluenet.web.domain.model.enumerate.AlgorithmProblemScope;
 import com.bluenet.web.domain.model.policy.AlgorithmProblemPolicy;
+import com.bluenet.web.domain.repository.AlgorithmJudgeCaseResultRepository;
+import com.bluenet.web.domain.repository.AlgorithmJudgeJobRepository;
+import com.bluenet.web.domain.repository.AlgorithmPracticeSubmissionRepository;
 import com.bluenet.web.domain.repository.AlgorithmProblemRepository;
 import com.bluenet.web.domain.repository.JudgeProblemConfigRepository;
 import com.bluenet.web.infrastructure.storage.JudgeAssetStorage;
@@ -42,13 +45,20 @@ class AlgorithmProblemAppServiceImplTest {
     private JudgeProblemConfigAdminService configAdminService;
     @Mock
     private JudgeAssetStorage assetStorage;
+    @Mock
+    private AlgorithmJudgeJobRepository judgeJobRepository;
+    @Mock
+    private AlgorithmJudgeCaseResultRepository caseResultRepository;
+    @Mock
+    private AlgorithmPracticeSubmissionRepository practiceSubmissionRepository;
 
     private AlgorithmProblemAppServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new AlgorithmProblemAppServiceImpl(
-                problemRepository, configRepository, configAdminService, assetStorage, new AlgorithmProblemPolicy());
+                problemRepository, configRepository, configAdminService, assetStorage, new AlgorithmProblemPolicy(),
+                judgeJobRepository, caseResultRepository, practiceSubmissionRepository);
     }
 
     @Test
@@ -132,10 +142,29 @@ class AlgorithmProblemAppServiceImplTest {
 
         service.delete(1L);
         verify(assetStorage).deleteByPrefix("problems/1/current/");
+        verify(caseResultRepository).deleteByJudgeJobIds(List.of());
+        verify(judgeJobRepository).deletePracticeByProblemId(1L);
+        verify(practiceSubmissionRepository).deleteByProblemId(1L);
         verify(configRepository).deleteByProblemId(1L);
         verify(problemRepository).deleteById(1L);
 
         assertThatThrownBy(() -> service.delete(1L)).isInstanceOf(DataConflict.class);
+    }
+
+    @Test
+    void delete_shouldRejectActivePracticeButAllowCompletedHistory() {
+        AlgorithmProblem problem = problem(AlgorithmProblemScope.BANK);
+        when(problemRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(problem));
+        when(problemRepository.countReferences(1L)).thenReturn(0L);
+        when(judgeJobRepository.existsActivePracticeByProblemId(1L)).thenReturn(true, false);
+        when(judgeJobRepository.findPracticeIdsByProblemId(1L)).thenReturn(List.of(9L));
+
+        assertThatThrownBy(() -> service.delete(1L)).isInstanceOf(DataConflict.class)
+                .hasMessageContaining("练习任务");
+        service.delete(1L);
+
+        verify(caseResultRepository).deleteByJudgeJobIds(List.of(9L));
+        verify(practiceSubmissionRepository).deleteByProblemId(1L);
     }
 
     private AlgorithmProblem problem(AlgorithmProblemScope scope) {

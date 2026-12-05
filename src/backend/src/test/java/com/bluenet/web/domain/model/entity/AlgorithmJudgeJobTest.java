@@ -1,5 +1,6 @@
 package com.bluenet.web.domain.model.entity;
 
+import com.bluenet.web.domain.model.enumerate.AlgorithmJudgeScene;
 import com.bluenet.web.domain.model.enumerate.AlgorithmTestcaseType;
 import com.bluenet.web.domain.model.enumerate.JudgeJobStatus;
 import com.bluenet.web.domain.model.enumerate.ProgrammingLanguage;
@@ -111,6 +112,75 @@ class AlgorithmJudgeJobTest {
                         null))
                                 .isInstanceOf(IllegalArgumentException.class)
                                 .hasMessageContaining("源代码");
+    }
+
+    @Test
+    void practiceFactoriesShouldEnforceSceneAndSubmissionRules() {
+        AlgorithmJudgeJob formal = AlgorithmJudgeJob.createPractice(
+                20L,
+                30L,
+                40L,
+                ProgrammingLanguage.PYTHON,
+                "print(1)",
+                AlgorithmTestcaseType.FORMAL,
+                null);
+        AlgorithmJudgeJob run = AlgorithmJudgeJob.createPractice(
+                20L,
+                null,
+                40L,
+                ProgrammingLanguage.PYTHON,
+                "print(1)",
+                AlgorithmTestcaseType.DEFAULT_RUN,
+                null);
+
+        assertThat(formal.getScene()).isEqualTo(AlgorithmJudgeScene.PRACTICE);
+        assertThat(formal.getProblemId()).isEqualTo(20L);
+        assertThat(formal.getPracticeSubmissionId()).isEqualTo(30L);
+        assertThat(formal.getQuestionId()).isNull();
+        assertThat(formal.getAssessmentTimeId()).isNull();
+        assertThat(run.getPracticeSubmissionId()).isNull();
+
+        assertThatThrownBy(
+                () -> AlgorithmJudgeJob.createPractice(
+                        20L,
+                        null,
+                        40L,
+                        ProgrammingLanguage.PYTHON,
+                        "print(1)",
+                        AlgorithmTestcaseType.FORMAL,
+                        null))
+                                .isInstanceOf(IllegalArgumentException.class)
+                                .hasMessageContaining("练习提交");
+    }
+
+    @Test
+    void assessmentFactoryShouldRequireQuestionTimeAndProblem() {
+        AlgorithmJudgeJob job = AlgorithmJudgeJob.createAssessment(
+                1L,
+                2L,
+                3L,
+                22L,
+                4L,
+                ProgrammingLanguage.CPP,
+                "code",
+                AlgorithmTestcaseType.FORMAL,
+                null);
+
+        assertThat(job.getScene()).isEqualTo(AlgorithmJudgeScene.ASSESSMENT);
+        assertThat(job.getProblemId()).isEqualTo(22L);
+        assertThatThrownBy(
+                () -> AlgorithmJudgeJob.createAssessment(
+                        1L,
+                        2L,
+                        3L,
+                        null,
+                        4L,
+                        ProgrammingLanguage.CPP,
+                        "code",
+                        AlgorithmTestcaseType.FORMAL,
+                        null))
+                                .isInstanceOf(IllegalArgumentException.class)
+                                .hasMessageContaining("算法题");
     }
 
     @Test

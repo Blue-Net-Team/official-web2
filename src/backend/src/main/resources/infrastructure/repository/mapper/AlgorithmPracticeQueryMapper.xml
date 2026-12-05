@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bluenet.web.infrastructure.repository.mapper.AlgorithmPracticeQueryMapper">
+    <resultMap id="PracticeProblemMap" type="com.bluenet.web.infrastructure.repository.dataobject.AlgorithmPracticeProblemDO">
+        <id column="id" property="id"/>
+        <result column="title" property="title"/>
+        <result column="languages" property="languages"/>
+        <result column="submission_count" property="submissionCount"/>
+        <result column="first_accepted_at" property="firstAcceptedAt"/>
+        <result column="latest_submission_id" property="latestSubmissionId"/>
+        <result column="latest_result_code" property="latestResultCode"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+    <select id="selectPracticeProblems" resultMap="PracticeProblemMap">
+        SELECT p.id, p.title, p.updated_at,
+               COALESCE(stats.submission_count, 0) AS submission_count,
+               stats.first_accepted_at, stats.latest_submission_id,
+               latest.result_code AS latest_result_code,
+               (SELECT STRING_AGG(l.language, ',' ORDER BY l.language)
+                FROM tb_judge_language_limit l
+                WHERE l.problem_id = p.id AND l.confirmed = TRUE) AS languages
+        FROM tb_algorithm_problem p
+        JOIN tb_judge_problem_config c ON c.problem_id = p.id AND c.status = 'READY'
+        LEFT JOIN LATERAL (
+            SELECT COUNT(*) AS submission_count,
+                   MIN(s.judged_at) FILTER (WHERE s.result_code = 'AC') AS first_accepted_at,
+                   (SELECT s2.id FROM tb_algorithm_practice_submission s2
+                    WHERE s2.problem_id = p.id AND s2.user_id = #{userId}
+                    ORDER BY s2.created_at DESC, s2.id DESC LIMIT 1) AS latest_submission_id
+            FROM tb_algorithm_practice_submission s
+            WHERE s.problem_id = p.id AND s.user_id = #{userId}
+        ) stats ON TRUE
+        LEFT JOIN tb_algorithm_practice_submission latest ON latest.id = stats.latest_submission_id
+        WHERE p.scope = 'BANK'
+        <if test="keyword != null and keyword != ''">
+            AND p.title ILIKE '%' || #{keyword} || '%'
+        </if>
+        <if test="language != null and language != ''">
+            AND EXISTS (SELECT 1 FROM tb_judge_language_limit selected_limit
+                        WHERE selected_limit.problem_id = p.id
+                          AND selected_limit.language = #{language}
+                          AND selected_limit.confirmed = TRUE)
+        </if>
+        ORDER BY p.updated_at DESC, p.id DESC
+    </select>
+</mapper>

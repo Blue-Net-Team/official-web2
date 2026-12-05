@@ -13,7 +13,9 @@ import com.bluenet.judge.infrastructure.repository.dataobject.JudgeJobRecord;
 import com.bluenet.judge.infrastructure.repository.dataobject.JudgeLanguageLimitRecord;
 import com.bluenet.judge.infrastructure.repository.dataobject.JudgeTestCaseRecord;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.bluenet.judge.infrastructure.repository.dataobject.PracticeSubmissionResultWrite;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -44,6 +46,7 @@ public class FormalJudgeWorkflow {
     private final SandboxCodeRunner sandboxCodeRunner;
     /** JSON 解析器。 */
     private final ObjectMapper objectMapper;
+    private final MeterRegistry meterRegistry;
 
     /**
      * 处理单个判题任务。
@@ -56,6 +59,8 @@ public class FormalJudgeWorkflow {
     public void handle(Long jobId) {
         JudgeJobRecord job = judgeJobRepository.findById(jobId)
                 .orElseThrow(() -> new IllegalArgumentException("判题任务不存在：" + jobId));
+        meterRegistry.counter("algorithm.judge.jobs.executed",
+                "scene", scene(job), "testcase_type", job.getTestcaseType()).increment();
         if ("FORMAL".equals(job.getTestcaseType())) {
             handleFormalJob(job);
         } else {
@@ -64,17 +69,17 @@ public class FormalJudgeWorkflow {
     }
 
     private void handleFormalJob(JudgeJobRecord job) {
-        Long problemId = resolveProblemId(job.getQuestionId());
+        Long problemId = resolveProblemId(job);
         JudgeLanguageLimitRecord limit = judgeMetadataRepository
                 .findConfirmedLimit(problemId, job.getLanguage())
                 .orElse(null);
         if (limit == null) {
-            judgeJobRepository.markReviewRequired(job.getId(), "该语言未确认判题资源限制");
+            markReviewRequired(job, "该语言未确认判题资源限制");
             return;
         }
         var testcases = judgeMetadataRepository.findCurrentTestCases(problemId);
         if (testcases.isEmpty()) {
-            judgeJobRepository.markReviewRequired(job.getId(), "题目未生成可用正式测试数据");
+            markReviewRequired(job, "题目未生成可用正式测试数据");
             return;
         }
         List<FormalTestcaseBundle> testcaseBundles;
@@ -82,12 +87,13 @@ public class FormalJudgeWorkflow {
             testcaseBundles = formalTestcaseLoader.load(testcases);
         } catch (RuntimeException ex) {
             String message = ex.getMessage() != null ? ex.getMessage() : "加载测试用例文件失败";
-            judgeJobRepository.markReviewRequired(job.getId(), "OSS 文件缺失或加载失败：" + message);
+            markReviewRequired(job, "OSS 文件缺失或加载失败：" + message);
             log.error("正式判题加载测试用例失败，任务编号={}，原因={}", job.getId(), message, ex);
             return;
         }
 
         judgeJobRepository.markRunning(job.getId());
+        markPracticeRunning(job);
         judgeResultRepository.deleteCaseResults(job.getId());
         JudgeSummary summary;
         try {
@@ -96,12 +102,17 @@ public class FormalJudgeWorkflow {
             if (ex.getMessage() != null && ex.getMessage().startsWith("源码编译失败")) {
                 throw ex;
             }
-            judgeJobRepository.markReviewRequired(job.getId(), "判题基础设施错误：" + ex.getMessage());
+            markReviewRequired(job, "判题基础设施错误：" + ex.getMessage());
             log.error("正式判题执行失败，任务编号={}，原因={}", job.getId(), ex.getMessage(), ex);
             return;
         }
-        judgeResultRepository.insertAssessmentJudgement(buildJudgement(job, summary));
+        if (isPracticeFormal(job)) {
+            judgeResultRepository.completePracticeSubmission(buildPracticeResult(job, summary, testcaseBundles.size()));
+        } else {
+            judgeResultRepository.insertAssessmentJudgement(buildJudgement(job, summary));
+        }
         judgeJobRepository.markSucceeded(job.getId());
+        meterRegistry.counter("algorithm.judge.jobs.completed", "scene", scene(job)).increment();
         log.info(
                 "正式判题完成，任务编号={}，题目编号={}，语言={}，结果={}，通过用例={}/{}",
                 job.getId(),
@@ -126,21 +137,23 @@ public class FormalJudgeWorkflow {
             compareOutput = false;
         } else {
             // DEFAULT_RUN
-            bundles = loadRunTestCasesFromProblem(resolveProblemId(job.getQuestionId()));
+            bundles = loadRunTestCasesFromProblem(resolveProblemId(job));
             if (bundles.isEmpty()) {
-                judgeJobRepository.markReviewRequired(job.getId(), "题目未配置运行用例或题面样例");
+                markReviewRequired(job, "题目未配置运行用例或题面样例");
                 return;
             }
             compareOutput = true;
         }
 
         judgeJobRepository.markRunning(job.getId());
+        markPracticeRunning(job);
         judgeResultRepository.deleteCaseResults(job.getId());
         for (FormalTestcaseBundle bundle : bundles) {
             CaseVerdict verdict = judgeSingleCase(job, limit, bundle, compareOutput);
             judgeResultRepository.insertCaseResult(buildRunCaseResult(job, bundle, verdict));
         }
         judgeJobRepository.markSucceeded(job.getId());
+        meterRegistry.counter("algorithm.judge.jobs.completed", "scene", scene(job)).increment();
         log.info(
                 "运行判题完成，任务编号={}，类型={}，题目编号={}，语言={}，用例数={}",
                 job.getId(),
@@ -171,9 +184,52 @@ public class FormalJudgeWorkflow {
         }
     }
 
-    private Long resolveProblemId(Long questionId) {
-        return judgeMetadataRepository.findProblemIdByQuestionId(questionId)
-                .orElseThrow(() -> new IllegalArgumentException("考核题未关联算法题：" + questionId));
+    private Long resolveProblemId(JudgeJobRecord job) {
+        String scene = scene(job);
+        if ("PRACTICE".equals(scene)) {
+            if (job.getProblemId() == null) {
+                throw new IllegalArgumentException("练习任务未直接关联算法题：" + job.getId());
+            }
+            return job.getProblemId();
+        }
+        if (job.getProblemId() != null) {
+            return job.getProblemId();
+        }
+        if (job.getQuestionId() == null) {
+            throw new IllegalArgumentException("历史考核任务缺少考核题和算法题：" + job.getId());
+        }
+        return judgeMetadataRepository.findProblemIdByQuestionId(job.getQuestionId())
+                .orElseThrow(() -> new IllegalArgumentException("考核题未关联算法题：" + job.getQuestionId()));
+    }
+
+    private String scene(JudgeJobRecord job) {
+        if (job.getScene() == null) {
+            return "ASSESSMENT";
+        }
+        if (!"ASSESSMENT".equals(job.getScene()) && !"PRACTICE".equals(job.getScene())) {
+            throw new IllegalArgumentException("未知判题场景：" + job.getScene());
+        }
+        return job.getScene();
+    }
+
+    private boolean isPracticeFormal(JudgeJobRecord job) {
+        return "PRACTICE".equals(scene(job)) && "FORMAL".equals(job.getTestcaseType());
+    }
+
+    private void markPracticeRunning(JudgeJobRecord job) {
+        if (isPracticeFormal(job)) {
+            if (job.getPracticeSubmissionId() == null) {
+                throw new IllegalArgumentException("正式练习任务未关联提交：" + job.getId());
+            }
+            judgeResultRepository.markPracticeSubmissionRunning(job.getPracticeSubmissionId());
+        }
+    }
+
+    private void markReviewRequired(JudgeJobRecord job, String message) {
+        judgeJobRepository.markReviewRequired(job.getId(), message);
+        if (isPracticeFormal(job) && job.getPracticeSubmissionId() != null) {
+            judgeResultRepository.markPracticeSubmissionReviewRequired(job.getPracticeSubmissionId(), message);
+        }
     }
 
     private List<FormalTestcaseBundle> parseTestCaseArray(JsonNode arrayNode, int startCaseNo) {
@@ -219,10 +275,14 @@ public class FormalJudgeWorkflow {
         BigDecimal acceptedWeight = BigDecimal.ZERO;
         String finalResultCode = "AC";
         int acceptedCount = 0;
+        int maxTimeUsedMs = 0;
+        int maxMemoryUsedKb = 0;
         for (FormalTestcaseBundle bundle : testcaseBundles) {
             BigDecimal weight = testcaseWeight(bundle);
             totalWeight = totalWeight.add(weight);
             CaseVerdict verdict = judgeSingleCase(job, limit, bundle, compareOutput);
+            maxTimeUsedMs = Math.max(maxTimeUsedMs, verdict.result().timeUsedMs());
+            maxMemoryUsedKb = Math.max(maxMemoryUsedKb, verdict.result().memoryUsedKb());
             if ("AC".equals(verdict.status())) {
                 acceptedWeight = acceptedWeight.add(weight);
                 acceptedCount++;
@@ -232,7 +292,7 @@ public class FormalJudgeWorkflow {
             judgeResultRepository.insertCaseResult(buildCaseResult(job, bundle, verdict));
         }
         BigDecimal score = calculateScore(job.getQuestionMaxScore(), totalWeight, acceptedWeight);
-        return new JudgeSummary(finalResultCode, score, acceptedCount);
+        return new JudgeSummary(finalResultCode, score, acceptedCount, maxTimeUsedMs, maxMemoryUsedKb);
     }
 
     /**
@@ -316,6 +376,13 @@ public class FormalJudgeWorkflow {
                 true);
     }
 
+    private PracticeSubmissionResultWrite buildPracticeResult(
+            JudgeJobRecord job, JudgeSummary summary, int testcaseCount) {
+        return new PracticeSubmissionResultWrite(
+                job.getPracticeSubmissionId(), "SUCCEEDED", summary.resultCode(), summary.acceptedCount(),
+                testcaseCount, summary.maxTimeUsedMs(), summary.maxMemoryUsedKb(), "判题完成");
+    }
+
     /**
      * 构建正式提交自动评判结果写入对象。
      */
@@ -391,6 +458,7 @@ public class FormalJudgeWorkflow {
     /**
      * 正式判题汇总结果。
      */
-    private record JudgeSummary(String resultCode, BigDecimal score, int acceptedCount) {
+    private record JudgeSummary(
+            String resultCode, BigDecimal score, int acceptedCount, int maxTimeUsedMs, int maxMemoryUsedKb) {
     }
 }

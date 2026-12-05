@@ -3,6 +3,7 @@ package com.bluenet.web.infrastructure.repository.dataobject;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.bluenet.web.domain.model.enumerate.AlgorithmJudgeScene;
 import com.bluenet.web.domain.model.enumerate.AlgorithmTestcaseType;
 import com.bluenet.web.domain.model.enumerate.JudgeJobStatus;
 import com.bluenet.web.domain.model.enumerate.ProgrammingLanguage;
@@ -26,6 +27,10 @@ public class AlgorithmJudgeJobDO {
      */
     @TableId(type = IdType.AUTO)
     private Long id;
+
+    private AlgorithmJudgeScene scene;
+    private Long problemId;
+    private Long practiceSubmissionId;
 
     /**
      * 考核作答记录标识。

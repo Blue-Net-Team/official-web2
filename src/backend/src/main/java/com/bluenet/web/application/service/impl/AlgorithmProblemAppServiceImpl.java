@@ -7,10 +7,14 @@ import com.bluenet.web.application.result.algorithm_problem.AlgorithmProblemUsag
 import com.bluenet.web.application.result.judge.JudgeProblemConfigResult;
 import com.bluenet.web.application.service.AlgorithmProblemAppService;
 import com.bluenet.web.application.service.JudgeProblemConfigAdminService;
+import com.bluenet.web.domain.exception.DataConflict;
 import com.bluenet.web.domain.exception.DataNotFound;
 import com.bluenet.web.domain.model.entity.AlgorithmProblem;
 import com.bluenet.web.domain.model.enumerate.AlgorithmProblemScope;
 import com.bluenet.web.domain.model.policy.AlgorithmProblemPolicy;
+import com.bluenet.web.domain.repository.AlgorithmJudgeCaseResultRepository;
+import com.bluenet.web.domain.repository.AlgorithmJudgeJobRepository;
+import com.bluenet.web.domain.repository.AlgorithmPracticeSubmissionRepository;
 import com.bluenet.web.domain.repository.AlgorithmProblemRepository;
 import com.bluenet.web.domain.repository.JudgeProblemConfigRepository;
 import com.bluenet.web.infrastructure.storage.JudgeAssetStorage;
@@ -31,6 +35,9 @@ public class AlgorithmProblemAppServiceImpl implements AlgorithmProblemAppServic
     private final JudgeProblemConfigAdminService configAdminService;
     private final JudgeAssetStorage assetStorage;
     private final AlgorithmProblemPolicy problemPolicy;
+    private final AlgorithmJudgeJobRepository judgeJobRepository;
+    private final AlgorithmJudgeCaseResultRepository caseResultRepository;
+    private final AlgorithmPracticeSubmissionRepository practiceSubmissionRepository;
 
     @Override
     public Page<AlgorithmProblemResult> listBank(String keyword, String judgeStatus, Pageable pageable) {
@@ -103,6 +110,12 @@ public class AlgorithmProblemAppServiceImpl implements AlgorithmProblemAppServic
         AlgorithmProblem problem = findProblemForUpdate(id);
         long references = problemRepository.countReferences(id);
         problemPolicy.assertDeletable(problem, references);
+        if (judgeJobRepository.existsActivePracticeByProblemId(id)) {
+            throw new DataConflict("该题存在正在执行的练习任务，请等待任务完成后再删除");
+        }
+        caseResultRepository.deleteByJudgeJobIds(judgeJobRepository.findPracticeIdsByProblemId(id));
+        judgeJobRepository.deletePracticeByProblemId(id);
+        practiceSubmissionRepository.deleteByProblemId(id);
         assetStorage.deleteByPrefix("problems/" + id + "/current/");
         configRepository.deleteByProblemId(id);
         problemRepository.deleteById(id);

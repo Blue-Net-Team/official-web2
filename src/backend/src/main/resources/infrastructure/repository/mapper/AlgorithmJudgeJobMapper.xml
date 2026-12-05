@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bluenet.web.infrastructure.repository.mapper.AlgorithmJudgeJobMapper">
+    <select id="existsActivePracticeByProblemId" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM tb_algorithm_judge_job
+                       WHERE scene = 'PRACTICE' AND problem_id = #{problemId}
+                         AND status IN ('PENDING', 'RUNNING', 'RETRYING'))
+    </select>
+    <select id="findPracticeIdsByProblemId" resultType="long">
+        SELECT id FROM tb_algorithm_judge_job WHERE scene = 'PRACTICE' AND problem_id = #{problemId}
+    </select>
+    <select id="findByPracticeSubmissionId" resultType="com.bluenet.web.infrastructure.repository.dataobject.AlgorithmJudgeJobDO">
+        SELECT * FROM tb_algorithm_judge_job WHERE practice_submission_id = #{practiceSubmissionId}
+    </select>
+    <delete id="deletePracticeByProblemId">
+        DELETE FROM tb_algorithm_judge_job WHERE scene = 'PRACTICE' AND problem_id = #{problemId}
+    </delete>
+    <select id="countActiveByUserIdAndScene" resultType="long">
+        SELECT COUNT(*) FROM tb_algorithm_judge_job
+        WHERE user_id = #{userId} AND scene = #{scene}
+          AND status IN ('PENDING', 'RUNNING', 'RETRYING')
+    </select>
+</mapper>

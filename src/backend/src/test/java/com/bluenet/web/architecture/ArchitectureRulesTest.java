@@ -79,6 +79,18 @@ public class ArchitectureRulesTest {
             .haveFullyQualifiedName(RESPONSE_CONVERTER_CLASS)
             .because("DomainService 不得依赖 API 层的 ResponseDTO 或 ResponseConverter");
 
+    @ArchTest
+    static final ArchRule practiceAggregateShouldNotDependOnAssessmentActivity = ArchRuleDefinition
+            .noClasses()
+            .that()
+            .haveFullyQualifiedName("com.bluenet.web.domain.model.entity.AlgorithmPracticeSubmission")
+            .should()
+            .dependOnClassesThat()
+            .haveFullyQualifiedName("com.bluenet.web.domain.model.entity.AssessmentAnswer")
+            .orShould()
+            .haveFullyQualifiedName("com.bluenet.web.domain.model.entity.AssessmentJudgement")
+            .because("练习提交聚合不得依赖考核答案或考核评判");
+
     private static ArchCondition<JavaMethod> notReturnTypesWithNameEnding(String suffix) {
         return new ArchCondition<>("not return types with name ending '" + suffix + "'") {
             @Override

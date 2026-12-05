@@ -27,5 +27,11 @@ public record RabbitQueueProperties(
         @NotBlank String exchange,
         @NotBlank String formalJudgeRoutingKey,
         @NotBlank String testDataRoutingKey,
-        @NotBlank String runJudgeRoutingKey) {
+        @NotBlank String runJudgeRoutingKey,
+        @NotBlank String practiceFormalQueue,
+        @NotBlank String practiceRunQueue,
+        @NotBlank String practiceFormalRoutingKey,
+        @NotBlank String practiceRunRoutingKey,
+        Integer practiceConcurrency,
+        Integer practicePrefetch) {
 }

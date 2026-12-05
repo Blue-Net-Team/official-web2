@@ -21,4 +21,6 @@ public interface AlgorithmJudgeCaseResultRepository {
      * @return 满足条件的算法评测用例结果实体集合。
      */
     List<AlgorithmJudgeCaseResult> findByJudgeJobId(Long judgeJobId);
+
+    void deleteByJudgeJobIds(List<Long> judgeJobIds);
 }

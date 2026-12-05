@@ -5,6 +5,9 @@ import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.boot.autoconfigure.amqp.SimpleRabbitListenerContainerFactoryConfigurer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -97,5 +100,36 @@ public class JudgeRabbitConfig {
     @Bean
     public Binding runJudgeBinding(Queue runJudgeQueue, DirectExchange judgeExchange) {
         return BindingBuilder.bind(runJudgeQueue).to(judgeExchange).with(properties.runJudgeRoutingKey());
+    }
+
+    @Bean
+    public Queue practiceFormalQueue() {
+        return new Queue(properties.practiceFormalQueue(), true);
+    }
+
+    @Bean
+    public Queue practiceRunQueue() {
+        return new Queue(properties.practiceRunQueue(), true);
+    }
+
+    @Bean
+    public Binding practiceFormalBinding(Queue practiceFormalQueue, DirectExchange judgeExchange) {
+        return BindingBuilder.bind(practiceFormalQueue).to(judgeExchange).with(properties.practiceFormalRoutingKey());
+    }
+
+    @Bean
+    public Binding practiceRunBinding(Queue practiceRunQueue, DirectExchange judgeExchange) {
+        return BindingBuilder.bind(practiceRunQueue).to(judgeExchange).with(properties.practiceRunRoutingKey());
+    }
+
+    @Bean
+    public SimpleRabbitListenerContainerFactory practiceJudgeListenerContainerFactory(
+            SimpleRabbitListenerContainerFactoryConfigurer configurer, ConnectionFactory connectionFactory) {
+        SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
+        configurer.configure(factory, connectionFactory);
+        factory.setConcurrentConsumers(properties.practiceConcurrency());
+        factory.setMaxConcurrentConsumers(properties.practiceConcurrency());
+        factory.setPrefetchCount(properties.practicePrefetch());
+        return factory;
     }
 }

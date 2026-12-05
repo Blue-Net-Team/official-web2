@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bluenet.web.infrastructure.repository.mapper.AlgorithmPracticeSubmissionMapper">
+    <select id="selectUserProblemHistory" resultType="com.bluenet.web.infrastructure.repository.dataobject.AlgorithmPracticeSubmissionDO">
+        SELECT * FROM tb_algorithm_practice_submission
+        WHERE user_id = #{userId} AND problem_id = #{problemId}
+        ORDER BY created_at DESC, id DESC
+    </select>
+    <select id="selectLatestByLanguage" resultType="com.bluenet.web.infrastructure.repository.dataobject.AlgorithmPracticeSubmissionDO">
+        SELECT * FROM tb_algorithm_practice_submission
+        WHERE user_id = #{userId} AND problem_id = #{problemId} AND language = #{language}
+        ORDER BY created_at DESC, id DESC LIMIT 1
+    </select>
+    <delete id="deleteByProblemId">
+        DELETE FROM tb_algorithm_practice_submission WHERE problem_id = #{problemId}
+    </delete>
+</mapper>

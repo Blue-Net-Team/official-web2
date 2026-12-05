@@ -88,6 +88,10 @@ env:
     value: judge.test-data
   - name: JUDGE_RUN_ROUTING_KEY
     value: judge.run
+  - name: JUDGE_PRACTICE_CONCURRENCY
+    value: "1"
+  - name: JUDGE_PRACTICE_PREFETCH
+    value: "2"
 
   # 沙箱资源限制
   - name: JUDGE_CPU_TIME_SECONDS

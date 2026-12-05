@@ -57,8 +57,18 @@ export default function AlgorithmSourceFields({ onSelect }: Props) {
           />
         </Form.Item>
       )}
+      {mode === 'REFERENCE' && (
+        <div className="mb-4 text-xs text-white/45">
+          公共 READY 题同时开放给所有登录用户练习，包括考核进行中；答案和成绩仍按各考核独立计算。
+        </div>
+      )}
       {mode !== 'REFERENCE' && (
-        <Form.Item name="problemScope" label="收录范围" rules={[{ required: true }]}>
+        <Form.Item
+          name="problemScope"
+          label="收录范围"
+          rules={[{ required: true }]}
+          extra="收录 BANK 后，READY 状态将对所有登录用户开放练习"
+        >
           <Radio.Group
             options={[
               { value: 'PRIVATE', label: '仅当前考核私有' },

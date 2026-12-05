@@ -32,4 +32,25 @@
             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
         )
     </insert>
+    <update id="markPracticeSubmissionRunning">
+        UPDATE tb_algorithm_practice_submission
+        SET status = 'RUNNING', status_message = '正在判题', updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{submissionId}
+    </update>
+
+    <update id="completePracticeSubmission">
+        UPDATE tb_algorithm_practice_submission
+        SET status = #{result.status}, result_code = #{result.resultCode},
+            accepted_count = #{result.acceptedCount}, testcase_count = #{result.testcaseCount},
+            max_time_used_ms = #{result.maxTimeUsedMs}, max_memory_used_kb = #{result.maxMemoryUsedKb},
+            status_message = #{result.statusMessage}, judged_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{result.submissionId}
+    </update>
+
+    <update id="markPracticeSubmissionReviewRequired">
+        UPDATE tb_algorithm_practice_submission
+        SET status = 'FAILED_REVIEW_REQUIRED', result_code = NULL, status_message = #{message},
+            judged_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{submissionId}
+    </update>
 </mapper>

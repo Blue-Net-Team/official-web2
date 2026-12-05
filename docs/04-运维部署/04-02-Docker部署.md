@@ -146,6 +146,22 @@ docker build -t bluenet-api-service:latest src/backend
 - 同一 READY 公共题可被两场考核直接复用且不会触发重新生成。
 - 派生题独立为 DRAFT，READY 引用题不可原地修改。
 
+## 算法练习资源治理
+
+V32 起考核与练习共用 Judge Service 沙箱，但使用独立 RabbitMQ routing key、队列和练习 listener 容量。练习正式提交与运行仍只传 jobId。
+
+| 参数 | 默认值 | 作用 |
+|------|--------|------|
+| ALGORITHM_PRACTICE_RUN_INTERVAL_MS | 1000 | 单用户调试间隔 |
+| ALGORITHM_PRACTICE_SUBMIT_INTERVAL_MS | 2000 | 单用户正式提交间隔 |
+| ALGORITHM_PRACTICE_MAX_INFLIGHT | 2 | 单用户活动练习任务上限 |
+| ALGORITHM_PRACTICE_MAX_SOURCE_BYTES | 65536 | UTF-8 源码字节上限 |
+| ALGORITHM_PRACTICE_MAX_CUSTOM_INPUT_BYTES | 16384 | 自定义输入字节上限 |
+| JUDGE_PRACTICE_CONCURRENCY | 1 | 练习消费者固定并发 |
+| JUDGE_PRACTICE_PREFETCH | 2 | 练习消费者 prefetch |
+
+发布顺序为 Judge Service → Backend → Frontend，确保 V32 后任务可由直接 problemId 消费。监控 `algorithm.judge.jobs.published/executed/completed` 的 scene 标签分别观察 ASSESSMENT 与 PRACTICE，指标不携带源码或用例。
+
 ## 相关文档
 
 - [04-01-环境配置](./04-01-环境配置.md)

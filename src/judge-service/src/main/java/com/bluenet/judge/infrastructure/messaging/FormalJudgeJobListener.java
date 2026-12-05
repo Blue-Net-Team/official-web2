@@ -48,6 +48,24 @@ public class FormalJudgeJobListener {
      *            RabbitMQ 消息体。
      * @return 判题任务主键。
      */
+    @RabbitListener(
+            queues = "${judge.rabbitmq.practice-formal-queue}",
+            containerFactory = "practiceJudgeListenerContainerFactory")
+    public void onPracticeFormalMessage(String payload) {
+        Long jobId = parseJobId(payload, "练习正式判题");
+        log.info("收到练习正式判题任务，任务编号={}", jobId);
+        formalJudgeWorkflow.handle(jobId);
+    }
+
+    @RabbitListener(
+            queues = "${judge.rabbitmq.practice-run-queue}",
+            containerFactory = "practiceJudgeListenerContainerFactory")
+    public void onPracticeRunMessage(String payload) {
+        Long jobId = parseJobId(payload, "练习运行判题");
+        log.info("收到练习运行判题任务，任务编号={}", jobId);
+        formalJudgeWorkflow.handle(jobId);
+    }
+
     private Long parseId(String payload) {
         return parseJobId(payload, "正式判题");
     }
