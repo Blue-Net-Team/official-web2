@@ -52,8 +52,8 @@ ALTER TABLE tb_judge_language_limit RENAME COLUMN question_id TO problem_id;
 
 -- Drop legacy unique constraints before remapping IDs. New problem IDs can
 -- temporarily equal another row's legacy question ID during this UPDATE.
-ALTER TABLE tb_judge_problem_config DROP CONSTRAINT uk_judge_problem_config_question;
-ALTER TABLE tb_judge_language_limit DROP CONSTRAINT uk_judge_language_limit_question_language;
+ALTER TABLE tb_judge_problem_config DROP CONSTRAINT IF EXISTS uk_judge_problem_config_question;
+ALTER TABLE tb_judge_language_limit DROP CONSTRAINT IF EXISTS uk_judge_language_limit_question_language;
 
 UPDATE tb_judge_problem_config config
 SET problem_id = question.algorithm_problem_id
