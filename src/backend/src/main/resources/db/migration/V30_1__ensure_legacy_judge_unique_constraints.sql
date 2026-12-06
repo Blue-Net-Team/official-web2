@@ -2,6 +2,9 @@
 -- before V31 and do not have them, so create them before V31 drops/remaps them.
 DO $$
 BEGIN
+    -- 多 API 副本可能同时启动；在检查与 ADD CONSTRAINT 之间串行化本兼容迁移。
+    PERFORM pg_advisory_xact_lock(hashtext('bluenet:v30.1:judge-unique-constraints'));
+
     IF NOT EXISTS (
         SELECT 1 FROM pg_constraint
         WHERE conrelid = 'tb_judge_problem_config'::regclass

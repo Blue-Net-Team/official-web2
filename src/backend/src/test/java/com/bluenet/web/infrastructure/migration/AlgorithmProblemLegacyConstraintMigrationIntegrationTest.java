@@ -11,6 +11,12 @@ import org.testcontainers.utility.DockerImageName;
 
 import javax.sql.DataSource;
 
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
@@ -23,14 +29,24 @@ class AlgorithmProblemLegacyConstraintMigrationIntegrationTest {
                     .withPassword("test");
 
     @Test
-    void migrateShouldAcceptLegacySchemaWithoutExpectedUniqueConstraints() {
+    void migrateShouldAcceptLegacySchemaWithoutExpectedUniqueConstraints() throws Exception {
         DataSource dataSource = dataSource();
         flyway(dataSource, "30").migrate();
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         jdbc.execute("ALTER TABLE tb_judge_problem_config DROP CONSTRAINT uk_judge_problem_config_question");
         jdbc.execute("ALTER TABLE tb_judge_language_limit DROP CONSTRAINT uk_judge_language_limit_question_language");
 
-        flyway(dataSource, null).migrate();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<?>> migrations = List.of(
+                    executor.submit(() -> flyway(dataSource(), null).migrate()),
+                    executor.submit(() -> flyway(dataSource(), null).migrate()));
+            for (Future<?> migration : migrations) {
+                migration.get(60, TimeUnit.SECONDS);
+            }
+        } finally {
+            executor.shutdownNow();
+        }
 
         assertThat(
                 jdbc.queryForObject(
