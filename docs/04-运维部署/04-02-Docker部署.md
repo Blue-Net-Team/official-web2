@@ -164,7 +164,7 @@ V32 起考核与练习共用 Judge Service 沙箱，但使用独立 RabbitMQ rou
 
 ## 数据库迁移 Job
 
-API 发布通过 `pre-install,pre-upgrade` Helm Hook 创建一次性 `bluenet-api-migration` Job：使用同一 API 镜像和 `migration` profile 执行 Flyway，成功后由 `FlywayMigrationRunner` 退出并自动清理，然后才更新 API Deployment。失败时 Hook 和 rollout 同时失败，不会启动多副本并发迁移。主 API 容器固定 `SPRING_FLYWAY_ENABLED=false`，迁移 Job 单独启用 Flyway 和 out-of-order 兼容补跑。禁止用人工 repair/skip 代替迁移修复。
+API 发布通过 `pre-install,pre-upgrade` Helm Hook 创建一次性 `bluenet-api-migration` Job：使用同一 API 镜像和 `migration` profile 执行 Flyway，成功后由 `FlywayMigrationRunner` 退出并自动清理，然后才更新 API Deployment。失败时 Hook 和 rollout 同时失败，不会启动多副本并发迁移。主 API 容器固定 `SPRING_FLYWAY_ENABLED=false`，迁移 Job 单独启用 Flyway 和 out-of-order 兼容补跑。CD 在 Hook 前先将旧 API 缩容到 0，迁移成功后由 Helm 恢复副本，避免旧版本的失败迁移与 Job 相互干扰。禁止用人工 repair/skip 代替迁移修复。
 
 ## 相关文档
 

@@ -105,6 +105,20 @@ jobs:
           fi
           echo "namespace ${{ inputs.namespace }} 就绪"
 
+      - name: Quiesce API replicas before migration
+        if: inputs.service == 'api'
+        env:
+          RELEASE: ${{ inputs.release != '' && inputs.release || format('bluenet-{0}', inputs.service) }}
+        run: |
+          set -e
+          echo "Scaling $RELEASE to zero before the one-shot Flyway migration"
+          kubectl -n "${{ inputs.namespace }}" scale deployment "$RELEASE" --replicas=0
+          for i in {1..60}; do
+            RUNNING=$(kubectl -n "${{ inputs.namespace }}" get pods -l "app.kubernetes.io/instance=${RELEASE}" --no-headers 2>/dev/null | grep -v -- '-migration-' | wc -l)
+            [ "$RUNNING" = "0" ] && break
+            sleep 2
+          done
+
       - name: Helm upgrade --install
         env:
           RELEASE: ${{ inputs.release != '' && inputs.release || format('bluenet-{0}', inputs.service) }}
