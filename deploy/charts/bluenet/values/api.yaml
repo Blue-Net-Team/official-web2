@@ -5,6 +5,22 @@
 
 fullnameOverride: bluenet-api
 kind: Deployment
+
+migration:
+  enabled: true
+  args:
+    - --spring.profiles.active=migration
+    - --spring.main.web-application-type=none
+    - --spring.flyway.enabled=true
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  env:
+    - name: SPRING_PROFILES_ACTIVE
+      value: migration
+    - name: SPRING_FLYWAY_OUT_OF_ORDER
+      value: "true"
+    - name: SPRING_FLYWAY_ENABLED
+      value: "true"
 containerName: api
 replicas: 1
 
@@ -40,6 +56,8 @@ affinity:
               app.kubernetes.io/instance: bluenet-api
 
 env:
+  - name: SPRING_FLYWAY_ENABLED
+    value: "false"
   # ---------- 数据库 / 缓存 / 队列（Service DNS 发现）----------
   - name: DATABASE_HOST
     value: bluenet-postgres

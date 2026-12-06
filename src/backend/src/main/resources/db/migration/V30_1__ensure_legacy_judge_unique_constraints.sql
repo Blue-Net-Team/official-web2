@@ -2,6 +2,15 @@
 -- before V31 and do not have them, so create them before V31 drops/remaps them.
 DO $$
 BEGIN
+    -- V31 已完成时旧列已重命名，前置兼容迁移无需执行。
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'tb_judge_problem_config'
+          AND column_name = 'question_id'
+    ) THEN
+        RETURN;
+    END IF;
+
     -- 多 API 副本可能同时启动；在检查与 ADD CONSTRAINT 之间串行化本兼容迁移。
     PERFORM pg_advisory_xact_lock(hashtext('bluenet:v30.1:judge-unique-constraints'));
 
@@ -34,8 +43,3 @@ BEGIN
     END IF;
 END
 $$;
-
-COMMENT ON CONSTRAINT uk_judge_problem_config_question ON tb_judge_problem_config
-    IS 'V31 前旧考核题唯一约束，由 V30.1 兼容漂移 schema';
-COMMENT ON CONSTRAINT uk_judge_language_limit_question_language ON tb_judge_language_limit
-    IS 'V31 前旧考核题语言唯一约束，由 V30.1 兼容漂移 schema';

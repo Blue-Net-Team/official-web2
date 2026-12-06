@@ -5,6 +5,18 @@
 # 用法（每服务一个 release）：
 #   helm upgrade --install bluenet-api deploy/charts/bluenet -f deploy/charts/bluenet/values/api.yaml
 
+# 一次性数据库迁移 Job；仅 api 开启。Helm Hook 成功后才更新主 Deployment。
+migration:
+  enabled: false
+  args:
+    - --spring.profiles.active=migration
+    - --spring.main.web-application-type=none
+    - --spring.flyway.enabled=true
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  env: []
+  annotations: {}
+
 # 资源名前缀，默认取 release 名（由 -f 的 values 文件给出 fullnameOverride 更直观）
 fullnameOverride: ""
 

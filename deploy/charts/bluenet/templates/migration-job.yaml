@@ -1,0 +1,30 @@
+{{- if .Values.migration.enabled }}
+{{- $migration := deepCopy .Values -}}
+{{- $_ := set $migration "probes" (dict) -}}
+{{- $_ := set $migration "service" (dict "enabled" false) -}}
+{{- $_ := set $migration "args" .Values.migration.args -}}
+{{- $_ := set $migration "env" (concat .Values.env .Values.migration.env) -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "bluenet.name" . }}-migration
+  labels:
+    {{- include "bluenet.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-1"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+    {{- with .Values.migration.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  backoffLimit: {{ .Values.migration.backoffLimit | default 0 }}
+  activeDeadlineSeconds: {{ .Values.migration.activeDeadlineSeconds | default 600 }}
+  template:
+    metadata:
+      labels:
+        {{- include "bluenet.selectorLabels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- include "bluenet.podSpec" (dict "Release" .Release "Values" $migration) | nindent 6 }}
+{{- end }}

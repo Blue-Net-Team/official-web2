@@ -61,6 +61,7 @@ class AlgorithmProblemLegacyConstraintMigrationIntegrationTest {
                         "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '32' AND success = TRUE",
                         Long.class)).isEqualTo(1);
         jdbc.execute("CREATE TABLE duplicate_constraint_test (id INTEGER)");
+        flyway(dataSource, null).migrate();
         jdbc.execute("ALTER TABLE duplicate_constraint_test ADD CONSTRAINT duplicate_constraint UNIQUE (id)");
         jdbc.execute(
                 "DO $$ BEGIN ALTER TABLE duplicate_constraint_test "
@@ -80,6 +81,7 @@ class AlgorithmProblemLegacyConstraintMigrationIntegrationTest {
     private Flyway flyway(DataSource dataSource, String target) {
         var configuration = Flyway.configure()
                 .dataSource(dataSource)
+                .outOfOrder(true)
                 .locations("filesystem:src/main/resources/db/migration");
         if (target != null)
             configuration.target(target);
