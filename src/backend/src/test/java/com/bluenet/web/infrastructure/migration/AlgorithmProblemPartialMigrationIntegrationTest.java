@@ -25,7 +25,7 @@ class AlgorithmProblemPartialMigrationIntegrationTest {
     @Test
     void retryShouldRecreateConstraintsDroppedByPartialV31() {
         DataSource dataSource = dataSource();
-        flyway(dataSource, "30").migrate();
+        flyway(dataSource, "30.1").migrate();
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         // 模拟 V31 已重命名旧列、删除旧约束，但在后续语句失败的现场。
         jdbc.execute("ALTER TABLE tb_judge_problem_config RENAME COLUMN question_id TO problem_id");
