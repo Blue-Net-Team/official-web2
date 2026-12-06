@@ -1,18 +1,38 @@
--- V31 assumes these legacy constraints exist. Some long-lived dev schemas drifted
--- before V31 and do not have them, so create them before V31 drops/remaps them.
+-- V31 assumes these legacy constraints exist. Support both clean legacy schemas and
+-- partially completed V31 attempts where columns were renamed but the old constraints
+-- had already been dropped before a later statement failed.
 DO $$
+DECLARE
+    legacy_column TEXT;
 BEGIN
-    -- V31 已完成时旧列已重命名，前置兼容迁移无需执行。
+    -- 已完成 V31 并形成新唯一约束的环境无需补建。
+    IF EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'tb_judge_problem_config'::regclass
+          AND conname = 'uk_judge_problem_config_problem'
+    ) THEN
+        RETURN;
+    END IF;
+
+    PERFORM pg_advisory_xact_lock(hashtext('bluenet:v30.1:judge-unique-constraints'));
+
+    -- V31 在重命名后失败时，先恢复旧列名，确保 V31 重跑及约束补建均可执行。
     IF NOT EXISTS (
         SELECT 1 FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'tb_judge_problem_config'
           AND column_name = 'question_id'
     ) THEN
-        RETURN;
+        ALTER TABLE tb_judge_problem_config RENAME COLUMN problem_id TO question_id;
+        ALTER TABLE tb_judge_standard_solution RENAME COLUMN problem_id TO question_id;
+        ALTER TABLE tb_judge_test_case RENAME COLUMN problem_id TO question_id;
+        ALTER TABLE tb_judge_language_limit RENAME COLUMN problem_id TO question_id;
     END IF;
 
-    -- 多 API 副本可能同时启动；在检查与 ADD CONSTRAINT 之间串行化本兼容迁移。
-    PERFORM pg_advisory_xact_lock(hashtext('bluenet:v30.1:judge-unique-constraints'));
+    legacy_column := CASE WHEN EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'tb_judge_problem_config'
+          AND column_name = 'question_id'
+    ) THEN 'question_id' ELSE 'problem_id' END;
 
     IF NOT EXISTS (
         SELECT 1 FROM pg_constraint
@@ -20,8 +40,9 @@ BEGIN
           AND conname = 'uk_judge_problem_config_question'
     ) THEN
         BEGIN
-            ALTER TABLE tb_judge_problem_config
-                ADD CONSTRAINT uk_judge_problem_config_question UNIQUE (question_id);
+            EXECUTE format(
+                'ALTER TABLE tb_judge_problem_config ADD CONSTRAINT '
+                || 'uk_judge_problem_config_question UNIQUE (%I)', legacy_column);
         EXCEPTION
             WHEN duplicate_table THEN
                 NULL;
@@ -34,8 +55,9 @@ BEGIN
           AND conname = 'uk_judge_language_limit_question_language'
     ) THEN
         BEGIN
-            ALTER TABLE tb_judge_language_limit
-                ADD CONSTRAINT uk_judge_language_limit_question_language UNIQUE (question_id, language);
+            EXECUTE format(
+                'ALTER TABLE tb_judge_language_limit ADD CONSTRAINT '
+                || 'uk_judge_language_limit_question_language UNIQUE (%I, language)', legacy_column);
         EXCEPTION
             WHEN duplicate_table THEN
                 NULL;
