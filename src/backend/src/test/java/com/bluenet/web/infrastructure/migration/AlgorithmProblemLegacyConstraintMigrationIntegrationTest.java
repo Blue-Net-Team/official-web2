@@ -60,6 +60,12 @@ class AlgorithmProblemLegacyConstraintMigrationIntegrationTest {
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '32' AND success = TRUE",
                         Long.class)).isEqualTo(1);
+        jdbc.execute("CREATE TABLE duplicate_constraint_test (id INTEGER)");
+        jdbc.execute("ALTER TABLE duplicate_constraint_test ADD CONSTRAINT duplicate_constraint UNIQUE (id)");
+        jdbc.execute(
+                "DO $$ BEGIN ALTER TABLE duplicate_constraint_test "
+                        + "ADD CONSTRAINT duplicate_constraint UNIQUE (id); "
+                        + "EXCEPTION WHEN duplicate_table THEN NULL; END $$");
     }
 
     private DataSource dataSource() {

@@ -14,7 +14,7 @@ BEGIN
             ALTER TABLE tb_judge_problem_config
                 ADD CONSTRAINT uk_judge_problem_config_question UNIQUE (question_id);
         EXCEPTION
-            WHEN duplicate_object THEN
+            WHEN duplicate_table THEN
                 NULL;
         END;
     END IF;
@@ -28,7 +28,7 @@ BEGIN
             ALTER TABLE tb_judge_language_limit
                 ADD CONSTRAINT uk_judge_language_limit_question_language UNIQUE (question_id, language);
         EXCEPTION
-            WHEN duplicate_object THEN
+            WHEN duplicate_table THEN
                 NULL;
         END;
     END IF;
