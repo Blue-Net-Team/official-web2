@@ -18,6 +18,8 @@ migration:
       value: migration
     - name: SPRING_FLYWAY_OUT_OF_ORDER
       value: "true"
+    - name: SPRING_FLYWAY_VALIDATE_ON_MIGRATE
+      value: "false"
     - name: SPRING_FLYWAY_ENABLED
       value: "true"
 containerName: api
