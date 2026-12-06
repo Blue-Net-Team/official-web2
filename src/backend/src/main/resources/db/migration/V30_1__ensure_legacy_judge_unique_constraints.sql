@@ -10,8 +10,13 @@ BEGIN
         WHERE conrelid = 'tb_judge_problem_config'::regclass
           AND conname = 'uk_judge_problem_config_question'
     ) THEN
-        ALTER TABLE tb_judge_problem_config
-            ADD CONSTRAINT uk_judge_problem_config_question UNIQUE (question_id);
+        BEGIN
+            ALTER TABLE tb_judge_problem_config
+                ADD CONSTRAINT uk_judge_problem_config_question UNIQUE (question_id);
+        EXCEPTION
+            WHEN duplicate_object THEN
+                NULL;
+        END;
     END IF;
 
     IF NOT EXISTS (
@@ -19,8 +24,13 @@ BEGIN
         WHERE conrelid = 'tb_judge_language_limit'::regclass
           AND conname = 'uk_judge_language_limit_question_language'
     ) THEN
-        ALTER TABLE tb_judge_language_limit
-            ADD CONSTRAINT uk_judge_language_limit_question_language UNIQUE (question_id, language);
+        BEGIN
+            ALTER TABLE tb_judge_language_limit
+                ADD CONSTRAINT uk_judge_language_limit_question_language UNIQUE (question_id, language);
+        EXCEPTION
+            WHEN duplicate_object THEN
+                NULL;
+        END;
     END IF;
 END
 $$;
