@@ -2,6 +2,7 @@ package com.bluenet.web.domain.repository;
 
 import com.bluenet.web.domain.model.entity.User;
 import com.bluenet.web.domain.model.enumerate.Direction;
+import com.bluenet.web.domain.model.enumerate.RoleType;
 import com.bluenet.web.application.result.common.TabCounts;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -92,9 +93,12 @@ public interface UserRepository {
      *            学院ID筛选
      * @param keyword
      *            学号/姓名关键词搜索
+     * @param minimumRole
+     *            最低角色层级，为空时不限制
      * @return 分页用户实体列表
      */
-    Page<User> findPage(Pageable pageable, Long roleId, Direction direction, Long collegeId, String keyword);
+    Page<User> findPage(Pageable pageable, Long roleId, Direction direction, Long collegeId, String keyword,
+            RoleType minimumRole);
 
     /**
      * 级联删除用户及关联数据

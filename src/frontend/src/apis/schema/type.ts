@@ -849,6 +849,7 @@ export interface AdminUserListQueryDTO {
   direction?: string
   collegeId?: number
   keyword?: string
+  minimumRole?: 'CANDIDATE' | 'MEMBER' | 'DIRECTION_ADMIN' | 'SUPER_ADMIN'
 }
 
 export interface AdminUserListItemDTO {

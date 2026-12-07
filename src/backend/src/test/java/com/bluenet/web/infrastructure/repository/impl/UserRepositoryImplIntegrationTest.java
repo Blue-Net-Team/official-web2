@@ -226,10 +226,51 @@ class UserRepositoryImplIntegrationTest extends DBIntegrationTest {
                 roleId,
                 Direction.COMPUTER_VISION,
                 null,
+                null,
                 null);
 
         assertEquals(1, page.getTotalElements());
         assertEquals(user1.getId(), page.getContent().get(0).getId());
+    }
+
+    @Test
+    @DisplayName("findPage: 最低角色应在分页前过滤并保持其他条件与总数正确")
+    void findPage_minimumRole_shouldFilterBeforePagination() {
+        User member = createUser("2024001015");
+        member.setRoleId(RoleFixture.roleId(roleMapper, RoleType.MEMBER));
+        member.setUsername("最低角色筛选成员");
+        userRepository.save(member);
+
+        User admin = createUser("2024001016");
+        admin.setRoleId(RoleFixture.roleId(roleMapper, RoleType.SUPER_ADMIN));
+        admin.setUsername("最低角色筛选管理员");
+        userRepository.save(admin);
+
+        User candidate = createUser("2024001017");
+        candidate.setRoleId(RoleFixture.roleId(roleMapper, RoleType.CANDIDATE));
+        candidate.setUsername("最低角色筛选考生");
+        userRepository.save(candidate);
+
+        Page<User> eligiblePage = userRepository.findPage(
+                PageRequest.of(0, 1),
+                null,
+                Direction.COMPUTER_VISION,
+                null,
+                "最低角色筛选",
+                RoleType.MEMBER);
+
+        assertEquals(2, eligiblePage.getTotalElements());
+        assertEquals(1, eligiblePage.getContent().size());
+        assertNotEquals(candidate.getId(), eligiblePage.getContent().get(0).getId());
+
+        Page<User> unfilteredPage = userRepository.findPage(
+                PageRequest.of(0, 10),
+                null,
+                Direction.COMPUTER_VISION,
+                null,
+                "最低角色筛选",
+                null);
+        assertEquals(3, unfilteredPage.getTotalElements());
     }
 
     @Test

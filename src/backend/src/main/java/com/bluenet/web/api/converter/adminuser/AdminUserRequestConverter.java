@@ -11,7 +11,7 @@ public class AdminUserRequestConverter {
     public GetUserListQuery toQuery(AdminUserListQueryDTO dto) {
         return new GetUserListQuery(
                 dto.getPage(), dto.getSize(), dto.getRoleId(),
-                dto.getDirection(), dto.getCollegeId(), dto.getKeyword());
+                dto.getDirection(), dto.getCollegeId(), dto.getKeyword(), dto.getMinimumRole());
     }
 
     public AdminUserCommands.UpdateUserCommand toCommand(Long userId, AdminUserUpdateRequestDTO dto) {

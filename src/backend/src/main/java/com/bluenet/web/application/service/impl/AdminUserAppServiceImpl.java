@@ -52,7 +52,8 @@ public class AdminUserAppServiceImpl implements AdminUserAppService {
                 query.roleId(),
                 query.direction(),
                 query.collegeId(),
-                query.keyword());
+                query.keyword(),
+                query.minimumRole());
         return userPage.map(this::toListItem);
     }
 

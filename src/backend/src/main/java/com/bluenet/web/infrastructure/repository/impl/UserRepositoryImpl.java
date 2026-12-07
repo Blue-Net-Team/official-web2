@@ -10,6 +10,8 @@ import java.util.*;
 import com.bluenet.web.domain.model.entity.*;
 import com.bluenet.web.domain.model.enumerate.Direction;
 import com.bluenet.web.domain.model.enumerate.ExperienceType;
+import com.bluenet.web.domain.model.enumerate.RoleType;
+import com.bluenet.web.domain.model.policy.RoleHierarchy;
 import com.bluenet.web.application.result.common.TabCounts;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -181,7 +183,8 @@ public class UserRepositoryImpl extends ServiceImpl<UserMapper, UserDO> implemen
     // ========== Admin User Management ==========
 
     @Override
-    public Page<User> findPage(Pageable pageable, Long roleId, Direction direction, Long collegeId, String keyword) {
+    public Page<User> findPage(Pageable pageable, Long roleId, Direction direction, Long collegeId, String keyword,
+            RoleType minimumRole) {
         QueryWrapper<UserDO> wrapper = new QueryWrapper<>();
         if (roleId != null) {
             wrapper.eq("role_id", roleId);
@@ -194,6 +197,13 @@ public class UserRepositoryImpl extends ServiceImpl<UserMapper, UserDO> implemen
         }
         if (keyword != null && !keyword.isBlank()) {
             wrapper.and(w -> w.like("student_id", keyword).or().like("username", keyword));
+        }
+        if (minimumRole != null) {
+            String eligibleRoleNames = Arrays.stream(RoleType.values())
+                    .filter(role -> RoleHierarchy.hasRoleLevel(role, minimumRole))
+                    .map(role -> "'" + role.getName() + "'")
+                    .collect(java.util.stream.Collectors.joining(", "));
+            wrapper.inSql("role_id", "SELECT id FROM tb_role WHERE name IN (" + eligibleRoleNames + ")");
         }
         wrapper.orderByDesc("id");
 

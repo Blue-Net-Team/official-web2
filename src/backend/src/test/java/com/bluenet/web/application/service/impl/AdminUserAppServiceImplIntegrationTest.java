@@ -265,7 +265,7 @@ class AdminUserAppServiceImplIntegrationTest extends DBIntegrationTest {
 
         PageDTO<AdminUserResult.ListItem> page = PageDTO.from(
                 adminUserAppService.getUserList(
-                        new GetUserListQuery(0, 20, memberRoleId, null, null, null)));
+                        new GetUserListQuery(0, 20, memberRoleId, null, null, null, null)));
 
         assertEquals(1, page.getTotalElements());
         assertEquals(member.getId(), page.getContent().get(0).id());

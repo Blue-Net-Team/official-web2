@@ -49,7 +49,7 @@ export default function AdminGitHubInvitationsPage() {
 
   const fetchPage = useCallback(
     (page: number, pageSize: number) => {
-      const params: Record<string, unknown> = { page, size: pageSize }
+      const params: Record<string, unknown> = { page, size: pageSize, minimumRole: 'MEMBER' }
       if (filters.direction) params.direction = filters.direction
       if (filters.keyword) params.keyword = filters.keyword
       return adminUserService.getList(params as Parameters<typeof adminUserService.getList>[0])

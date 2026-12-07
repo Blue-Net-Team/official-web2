@@ -1,6 +1,7 @@
 package com.bluenet.web.api.dto.adminuser;
 
 import com.bluenet.web.domain.model.enumerate.Direction;
+import com.bluenet.web.domain.model.enumerate.RoleType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -32,4 +33,7 @@ public class AdminUserListQueryDTO {
 
     @Schema(description = "关键词搜索（学号/姓名）", example = "张三")
     private String keyword;
+
+    @Schema(description = "最低角色层级筛选", example = "MEMBER")
+    private RoleType minimumRole;
 }
