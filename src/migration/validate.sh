@@ -4,11 +4,13 @@ set -euo pipefail
 IMAGE="${1:-bluenet-api-migration:local}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DB_NAME="bluenet-migration-validation-$$"
+NETWORK_NAME="bluenet-migration-validation-$$"
 CLI_HISTORY="$(mktemp)"
 CLI_SCHEMA="$(mktemp)"
 
 cleanup() {
   docker rm -f "$DB_NAME" >/dev/null 2>&1 || true
+  docker network rm "$NETWORK_NAME" >/dev/null 2>&1 || true
   rm -f "$CLI_HISTORY" "$CLI_SCHEMA"
 }
 trap cleanup EXIT
@@ -18,11 +20,13 @@ trap cleanup EXIT
   ./mvnw -q -Dtest=MigrationHistoryExportIntegrationTest test
 )
 
+docker network create "$NETWORK_NAME" >/dev/null
 docker run -d --name "$DB_NAME" \
+  --network "$NETWORK_NAME" \
+  --network-alias postgres \
   -e POSTGRES_DB=migration_cli_test \
   -e POSTGRES_USER=test \
   -e POSTGRES_PASSWORD=test \
-  -p 127.0.0.1::5432 \
   pgvector/pgvector:pg17 >/dev/null
 
 for _ in {1..60}; do
@@ -33,11 +37,10 @@ for _ in {1..60}; do
 done
 docker exec "$DB_NAME" pg_isready -U test -d migration_cli_test >/dev/null
 
-DB_PORT="$(docker port "$DB_NAME" 5432/tcp | head -1 | awk -F: '{print $NF}')"
 COMMON_ARGS=(
   --rm
-  --add-host=host.docker.internal:host-gateway
-  -e "FLYWAY_URL=jdbc:postgresql://host.docker.internal:${DB_PORT}/migration_cli_test"
+  --network "$NETWORK_NAME"
+  -e "FLYWAY_URL=jdbc:postgresql://postgres:5432/migration_cli_test"
   -e FLYWAY_USER=test
   -e FLYWAY_PASSWORD=test
   -e FLYWAY_LOCATIONS=filesystem:/flyway/sql
