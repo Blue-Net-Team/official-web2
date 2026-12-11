@@ -5,13 +5,17 @@
 # 用法（每服务一个 release）：
 #   helm upgrade --install bluenet-api deploy/charts/bluenet -f deploy/charts/bluenet/values/api.yaml
 
-# 一次性数据库迁移 Job；仅 api 开启。Helm Hook 成功后才更新主 Deployment。
+# 一次性 Flyway CLI Job；仅 api 开启。Helm Hook 成功后才更新主 Deployment。
+# 镜像与环境完全独立于 API，禁止继承完整业务 env 或回退到 API 镜像。
 migration:
   enabled: false
+  image:
+    repository: ""
+    tag: ""
+    digest: ""
+    pullPolicy: IfNotPresent
   args:
-    - --spring.profiles.active=migration
-    - --spring.main.web-application-type=none
-    - --spring.flyway.enabled=true
+    - migrate
   backoffLimit: 0
   activeDeadlineSeconds: 600
   env: []

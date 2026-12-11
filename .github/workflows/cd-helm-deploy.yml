@@ -29,6 +29,16 @@ on:
         description: '不可变镜像 tag，如 api-1.4.2'
         required: true
         type: string
+      migration_image_tag:
+        description: 'API Flyway CLI 迁移镜像 tag，如 migration-1.4.2'
+        required: false
+        type: string
+        default: ''
+      schema_backward_compatible:
+        description: '迁移失败/部分应用后，旧 API 是否仍与 schema 兼容'
+        required: false
+        type: boolean
+        default: true
       kind:
         description: '工作负载类型：Deployment | StatefulSet（用于 rollout status）'
         required: false
@@ -107,19 +117,42 @@ jobs:
 
       - name: Quiesce API replicas before migration
         if: inputs.service == 'api'
+        id: quiesce
         env:
           RELEASE: ${{ inputs.release != '' && inputs.release || format('bluenet-{0}', inputs.service) }}
         run: |
           set -e
-          echo "Scaling $RELEASE to zero before the one-shot Flyway migration"
+          ORIGINAL_REPLICAS=0
+          if kubectl -n "${{ inputs.namespace }}" get deployment "$RELEASE" >/dev/null 2>&1; then
+            ORIGINAL_REPLICAS=$(kubectl -n "${{ inputs.namespace }}" get deployment "$RELEASE" -o jsonpath='{.spec.replicas}')
+          fi
+          echo "original_replicas=$ORIGINAL_REPLICAS" >> "$GITHUB_OUTPUT"
+          if [ "$ORIGINAL_REPLICAS" = "0" ]; then
+            echo "No existing API replicas; continuing with initial installation"
+            exit 0
+          fi
+
+          echo "Scaling $RELEASE from $ORIGINAL_REPLICAS to zero before the one-shot Flyway CLI migration"
           kubectl -n "${{ inputs.namespace }}" scale deployment "$RELEASE" --replicas=0
+          QUIESCED=false
           for i in {1..60}; do
             RUNNING=$(kubectl -n "${{ inputs.namespace }}" get pods -l "app.kubernetes.io/instance=${RELEASE}" --no-headers 2>/dev/null | grep -v -- '-migration-' | wc -l)
-            [ "$RUNNING" = "0" ] && break
+            if [ "$RUNNING" = "0" ]; then
+              QUIESCED=true
+              break
+            fi
             sleep 2
           done
+          if [ "$QUIESCED" != "true" ]; then
+            echo "::error::API did not reach zero pods; migration will not start"
+            if [ "${{ inputs.schema_backward_compatible }}" = "true" ]; then
+              kubectl -n "${{ inputs.namespace }}" scale deployment "$RELEASE" --replicas="$ORIGINAL_REPLICAS"
+            fi
+            exit 1
+          fi
 
       - name: Helm upgrade --install
+        id: helm
         env:
           RELEASE: ${{ inputs.release != '' && inputs.release || format('bluenet-{0}', inputs.service) }}
           IMAGE_SOURCE: ${{ inputs.image_source }}
@@ -135,12 +168,58 @@ jobs:
           echo "环境: ${{ inputs.environment }} | 来源: $IMAGE_SOURCE"
           echo "Release: $RELEASE"
           echo "镜像: ${IMAGE_REPO}:${{ inputs.image_tag }}"
+          MIGRATION_ARGS=()
+          if [ "${{ inputs.service }}" = "api" ]; then
+            if [ -z "${{ inputs.migration_image_tag }}" ]; then
+              echo "::error::migration_image_tag is required for API deployment"
+              exit 1
+            fi
+            echo "迁移镜像: ${IMAGE_REPO}:${{ inputs.migration_image_tag }}"
+            MIGRATION_ARGS=(
+              --set "migration.image.repository=${IMAGE_REPO}"
+              --set "migration.image.tag=${{ inputs.migration_image_tag }}"
+            )
+          fi
           helm upgrade --install "$RELEASE" deploy/charts/bluenet \
             --namespace "${{ inputs.namespace }}" \
             -f "deploy/charts/bluenet/values/${{ inputs.service }}.yaml" \
             --set "image.repository=${IMAGE_REPO}" \
             --set "image.tag=${{ inputs.image_tag }}" \
+            "${MIGRATION_ARGS[@]}" \
             --wait --timeout "${{ inputs.timeout }}"
+
+      - name: Collect failed migration diagnostics
+        if: inputs.service == 'api' && steps.helm.outcome == 'failure'
+        env:
+          RELEASE: ${{ inputs.release != '' && inputs.release || format('bluenet-{0}', inputs.service) }}
+        run: |
+          JOB="${RELEASE}-migration"
+          kubectl -n "${{ inputs.namespace }}" describe job "$JOB" || true
+          kubectl -n "${{ inputs.namespace }}" logs job/"$JOB" --all-containers=true --prefix=true || true
+
+      - name: Restore old API after confirmed migration hook failure
+        if: inputs.service == 'api' && steps.helm.outcome == 'failure' && steps.quiesce.outputs.original_replicas != '0'
+        env:
+          RELEASE: ${{ inputs.release != '' && inputs.release || format('bluenet-{0}', inputs.service) }}
+          ORIGINAL_REPLICAS: ${{ steps.quiesce.outputs.original_replicas }}
+        run: |
+          set -e
+          if [ "${{ inputs.schema_backward_compatible }}" != "true" ]; then
+            echo "::warning::Schema is not backward compatible; API remains stopped for manual database/version recovery"
+            exit 0
+          fi
+          JOB="${RELEASE}-migration"
+          if ! kubectl -n "${{ inputs.namespace }}" get job "$JOB" >/dev/null 2>&1; then
+            echo "Migration hook was cleaned up; failure occurred after migration. Use the compatible Helm rollback path instead of scaling blindly."
+            exit 0
+          fi
+          FAILED=$(kubectl -n "${{ inputs.namespace }}" get job "$JOB" -o jsonpath='{.status.failed}')
+          if [ "${FAILED:-0}" -gt 0 ]; then
+            echo "Restoring the unchanged pre-upgrade API Deployment to $ORIGINAL_REPLICAS replicas"
+            kubectl -n "${{ inputs.namespace }}" scale deployment "$RELEASE" --replicas="$ORIGINAL_REPLICAS"
+          else
+            echo "No confirmed failed migration Job; leaving replica count unchanged for manual diagnosis"
+          fi
 
       - name: Wait for rollout
         env:
@@ -155,6 +234,10 @@ jobs:
         env:
           RELEASE: ${{ inputs.release != '' && inputs.release || format('bluenet-{0}', inputs.service) }}
         run: |
+          echo "=== Images ==="
+          echo "api/service: ${{ inputs.image_tag }}"
+          echo "migration: ${{ inputs.migration_image_tag }}"
+          echo "schema_backward_compatible: ${{ inputs.schema_backward_compatible }}"
           echo "=== Helm history ==="
           helm history "$RELEASE" -n "${{ inputs.namespace }}" --max 5 || true
           echo "=== Pods ==="

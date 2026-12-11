@@ -1,5 +1,6 @@
 package com.bluenet.web.infrastructure.migration;
 
+import com.bluenet.web.testsupport.MigrationSql;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers
 class AlgorithmPracticeMigrationIntegrationTest {
-    private static final String MIGRATIONS = "filesystem:src/main/resources/db/migration";
+    private static final String MIGRATIONS = MigrationSql.location();
 
     @Container
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(

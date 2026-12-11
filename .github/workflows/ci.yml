@@ -41,6 +41,7 @@ jobs:
           api:
             - 'src/backend/**'
             - 'src/backend/Dockerfile'
+            - 'src/migration/**'
             - 'trigger/api'
           frontend:
             - 'src/frontend/**'
@@ -274,6 +275,15 @@ jobs:
         chmod +x ./mvnw
         ./mvnw clean package -DskipTests -B
 
+    - name: Resolve Flyway CLI version
+      if: steps.version.outputs.skip_build != 'true'
+      id: flyway
+      working-directory: src/backend
+      run: |
+        VERSION=$(./mvnw -q help:evaluate -Dexpression=flyway.version -DforceStdout)
+        test -n "$VERSION"
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
     - name: Set up Docker Buildx
       if: steps.version.outputs.skip_build != 'true'
       uses: docker/setup-buildx-action@v3
@@ -298,6 +308,18 @@ jobs:
           type=ref,event=branch
           type=raw,value=latest,enable=${{ github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main' }}
 
+    - name: Extract migration metadata
+      if: steps.version.outputs.skip_build != 'true'
+      id: migration-meta
+      uses: docker/metadata-action@v5
+      with:
+        images: ${{ env.REGISTRY }}/${{ steps.image.outputs.name }}/bluenet-api-migration
+        tags: |
+          type=raw,value=${{ steps.version.outputs.version }}
+          type=sha,prefix=sha-
+          type=ref,event=branch
+          type=raw,value=latest,enable=${{ github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main' }}
+
     - name: Build api-service image
       if: steps.version.outputs.skip_build != 'true'
       uses: docker/build-push-action@v5
@@ -310,10 +332,27 @@ jobs:
         cache-from: type=gha
         cache-to: type=gha,mode=max
 
-    - name: Push api-service image to ghcr.io
+    - name: Build Flyway CLI migration image
+      if: steps.version.outputs.skip_build != 'true'
+      uses: docker/build-push-action@v5
+      with:
+        context: src/migration
+        file: src/migration/Dockerfile
+        build-args: FLYWAY_VERSION=${{ steps.flyway.outputs.version }}
+        load: true
+        tags: ${{ steps.migration-meta.outputs.tags }}
+        labels: ${{ steps.migration-meta.outputs.labels }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Validate Flyway CLI migration image
+      if: steps.version.outputs.skip_build != 'true'
+      run: bash ./src/migration/validate.sh ${{ env.REGISTRY }}/${{ steps.image.outputs.name }}/bluenet-api-migration:${{ steps.version.outputs.version }}
+
+    - name: Push api-service and migration images to ghcr.io
       if: steps.version.outputs.skip_build != 'true'
       run: |
-        echo '${{ steps.meta.outputs.tags }}' | while read -r tag; do
+        { echo '${{ steps.meta.outputs.tags }}'; echo '${{ steps.migration-meta.outputs.tags }}'; } | while read -r tag; do
           [ -n "$tag" ] && docker push "$tag"
         done
 

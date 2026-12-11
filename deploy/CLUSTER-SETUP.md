@@ -285,13 +285,13 @@ helm upgrade --install bluenet-redis    $CHART -n $NS -f $CHART/values/redis.yam
 helm upgrade --install bluenet-rabbitmq $CHART -n $NS -f $CHART/values/rabbitmq.yaml --set image.repository=$BASE_REPO
 
 # 无状态
-helm upgrade --install bluenet-api      $CHART -n $NS -f $CHART/values/api.yaml      --set image.repository=$SVC_REPO --set image.tag=api-<版本>
+helm upgrade --install bluenet-api      $CHART -n $NS -f $CHART/values/api.yaml      --set image.repository=$SVC_REPO --set image.tag=api-<版本> --set migration.image.repository=$SVC_REPO --set migration.image.tag=migration-<版本>
 helm upgrade --install bluenet-judge    $CHART -n $NS -f $CHART/values/judge.yaml    --set image.repository=$SVC_REPO --set image.tag=judge-<版本>
 helm upgrade --install bluenet-ai       $CHART -n $NS -f $CHART/values/ai.yaml       --set image.repository=$SVC_REPO --set image.tag=ai-<版本>
 helm upgrade --install bluenet-frontend $CHART -n $NS -f $CHART/values/frontend.yaml --set image.repository=$SVC_REPO --set image.tag=frontend-<版本>
 ```
 
-**验收**：`kubectl -n bluenet get pods -o wide` 中 PG/Redis 应落在 db 节点、RabbitMQ 落在 mq 节点，其余自由分布；PVC 全部 Bound。
+**验收**：`kubectl -n bluenet get pods -o wide` 中 PG/Redis 应落在 db 节点、RabbitMQ 落在 mq 节点，其余自由分布；PVC 全部 Bound。API 发布会先执行 Flyway CLI migration Hook；成功 Job 自动清理，失败 Job 保留，可用 `kubectl -n bluenet logs job/bluenet-api-migration` 排查。生产切换前必须用现有库副本完成 `info/validate/migrate` 预演并备份数据库。
 
 ### 步骤 9：数据迁移（如从旧环境迁移）
 
@@ -602,9 +602,13 @@ kubectl -n bluenet port-forward svc/bluenet-redis 16379:6379
 # 发布单个服务（CI 方式：提升 trigger 版本）
 echo "1.0.5" > trigger/api && git commit -am "chore: 提升 api 版本" && git push
 
-# 回滚
+# 回滚（仅当旧 API 与当前 schema 兼容；Helm 不回滚数据库）
 helm history bluenet-api -n bluenet
 helm rollback bluenet-api <revision> -n bluenet
+
+# 迁移失败排查
+kubectl -n bluenet describe job bluenet-api-migration
+kubectl -n bluenet logs job/bluenet-api-migration --all-containers=true --prefix=true
 
 # 改 Secret 后重启生效
 kubectl -n bluenet rollout restart deploy/bluenet-api

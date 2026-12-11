@@ -164,7 +164,13 @@ V32 起考核与练习共用 Judge Service 沙箱，但使用独立 RabbitMQ rou
 
 ## 数据库迁移 Job
 
-API 发布通过 `pre-install,pre-upgrade` Helm Hook 创建一次性 `bluenet-api-migration` Job：使用同一 API 镜像和 `migration` profile 执行 Flyway，成功后由 `FlywayMigrationRunner` 退出并自动清理，然后才更新 API Deployment。失败时 Hook 和 rollout 同时失败，不会启动多副本并发迁移。主 API 容器固定 `SPRING_FLYWAY_ENABLED=false`，迁移 Job 单独启用 Flyway 和 out-of-order 兼容补跑。CD 在 Hook 前先将旧 API 缩容到 0，迁移成功后由 Helm 恢复副本，避免旧版本的失败迁移与 Job 相互干扰。禁止用人工 repair/skip 代替迁移修复。
+全部版本化 SQL 唯一存放于 `src/migration/db`，backend 不再保留副本。本地 IDE/测试通过 `MIGRATION_SQL_PATH` 指向该目录（默认 `../migration/db`）；Compose 将其只读挂载到 `/migration/db` 并设置相同变量。
+
+k3s API 发布通过 `pre-install,pre-upgrade` Helm Hook 创建一次性 `bluenet-api-migration` Job，使用独立的 Flyway CLI 镜像执行 `migrate`，不启动 Spring Boot 或业务 Runner。API 与 migration 镜像由同一提交构建，分别使用 `api-<版本>` 和 `migration-<版本>` 不可变标签。Hook 成功后才更新 API Deployment，主 API 容器固定 `SPRING_FLYWAY_ENABLED=false`。
+
+正常发布固定 `FLYWAY_VALIDATE_ON_MIGRATE=true`、`FLYWAY_OUT_OF_ORDER=false`。现有环境切换前必须在数据库副本执行 `info/validate/migrate` 预演；禁止通用 CD 自动 repair 或通过长期关闭校验掩盖历史问题。
+
+CD 在 Hook 前记录并缩容旧 API。失败 Job 保留并输出诊断日志；仅当发布声明 schema 向后兼容时才恢复旧副本，不兼容迁移失败后保持停服并进入人工恢复。**Helm rollback 只回滚代码与 Kubernetes 资源，不回滚数据库**；不兼容 schema 或数据受损必须停止写入并恢复发布前备份。
 
 ## 相关文档
 

@@ -16,6 +16,11 @@ on:
       image_tag:
         required: true
         type: string
+      schema_backward_compatible:
+        description: '迁移失败/部分应用后，旧 API 是否仍与 schema 兼容'
+        required: false
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       environment:
@@ -26,6 +31,10 @@ on:
         type: string
         description: '镜像 tag（留空 = latest(prod) / develop(dev)）'
         default: ''
+      schema_backward_compatible:
+        type: boolean
+        description: '迁移失败/部分应用后，旧 API 是否仍与 schema 兼容'
+        default: true
 
 permissions:
   contents: read
@@ -64,11 +73,12 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
 
-    - name: Pull api-service image from ghcr
+    - name: Pull api-service and migration images from ghcr
       run: |
-        IMAGE="ghcr.io/${{ steps.image.outputs.name }}/bluenet-api-service:${{ steps.vars.outputs.image_tag }}"
-        echo "Pulling $IMAGE"
-        docker pull "$IMAGE"
+        OWNER="${{ steps.image.outputs.name }}"
+        TAG="${{ steps.vars.outputs.image_tag }}"
+        docker pull "ghcr.io/${OWNER}/bluenet-api-service:${TAG}"
+        docker pull "ghcr.io/${OWNER}/bluenet-api-migration:${TAG}"
 
     - name: Login to Aliyun ACR
       uses: docker/login-action@v3
@@ -80,18 +90,25 @@ jobs:
     - name: Tag and push image to Aliyun ACR
       env:
         GHCR_IMAGE: ghcr.io/${{ steps.image.outputs.name }}/bluenet-api-service:${{ steps.vars.outputs.image_tag }}
+        GHCR_MIGRATION_IMAGE: ghcr.io/${{ steps.image.outputs.name }}/bluenet-api-migration:${{ steps.vars.outputs.image_tag }}
         # 不可变 tag：Helm 部署与回滚使用（旧 tag 永存，回滚才有意义）
         ACR_IMAGE: ${{ secrets.ACR_REPO }}/${{ secrets.ACR_NAMESPACE }}/${{ secrets.ACR_REPOSITORY }}:api-${{ steps.vars.outputs.image_tag }}
+        ACR_MIGRATION_IMAGE: ${{ secrets.ACR_REPO }}/${{ secrets.ACR_NAMESPACE }}/${{ secrets.ACR_REPOSITORY }}:migration-${{ steps.vars.outputs.image_tag }}
         # 浮动别名：仅供本地调试，不用于部署
         ACR_ALIAS: ${{ secrets.ACR_REPO }}/${{ secrets.ACR_NAMESPACE }}/${{ secrets.ACR_REPOSITORY }}:api
+        ACR_MIGRATION_ALIAS: ${{ secrets.ACR_REPO }}/${{ secrets.ACR_NAMESPACE }}/${{ secrets.ACR_REPOSITORY }}:migration
       run: |
         set -e
-        echo "Pushing $ACR_IMAGE"
+        echo "Pushing $ACR_IMAGE and $ACR_MIGRATION_IMAGE"
         docker tag "$GHCR_IMAGE" "$ACR_IMAGE"
+        docker tag "$GHCR_MIGRATION_IMAGE" "$ACR_MIGRATION_IMAGE"
         docker push "$ACR_IMAGE"
-        echo "Pushing $ACR_ALIAS"
+        docker push "$ACR_MIGRATION_IMAGE"
+        echo "Pushing floating aliases"
         docker tag "$GHCR_IMAGE" "$ACR_ALIAS"
+        docker tag "$GHCR_MIGRATION_IMAGE" "$ACR_MIGRATION_ALIAS"
         docker push "$ACR_ALIAS"
+        docker push "$ACR_MIGRATION_ALIAS"
 
   deploy:
     name: Deploy api-service to k3s (Helm)
@@ -101,4 +118,6 @@ jobs:
     with:
       service: api
       image_tag: api-${{ needs.push-image.outputs.image_tag }}
+      migration_image_tag: migration-${{ needs.push-image.outputs.image_tag }}
+      schema_backward_compatible: ${{ inputs.schema_backward_compatible }}
       environment: ${{ inputs.environment }}

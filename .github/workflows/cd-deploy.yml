@@ -16,6 +16,10 @@ on:
         type: choice
         options: [all, api, frontend, judge, ai, infra]
         default: all
+      schema_backward_compatible:
+        type: boolean
+        description: 'API 迁移失败/部分应用后，旧 API 是否仍与 schema 兼容'
+        default: true
 
 permissions:
   contents: write
@@ -135,6 +139,13 @@ jobs:
                     ENABLED=false
                     echo "::warning::$SVC 版本漂移（trigger=$VERSION，已部署=${DEPLOYED_VERSION:-none}）但镜像 $IMAGE 未在 ghcr.io 存在，跳过部署；待能重建该镜像的提交自愈"
                   fi
+                  if [ "$SVC" = "api" ] && [ "$ENABLED" = "true" ]; then
+                    MIGRATION_IMAGE="ghcr.io/$OWNER/bluenet-api-migration:$VERSION"
+                    if ! docker manifest inspect "$MIGRATION_IMAGE" >/dev/null 2>&1; then
+                      ENABLED=false
+                      echo "::warning::API 迁移镜像 $MIGRATION_IMAGE 不存在，跳过部署"
+                    fi
+                  fi
                   ;;
               esac
             fi
@@ -178,6 +189,7 @@ jobs:
     with:
       environment: ${{ needs.resolve-context.outputs.environment }}
       image_tag: ${{ needs.resolve-context.outputs.api_tag }}
+      schema_backward_compatible: ${{ inputs.schema_backward_compatible != false }}
     secrets: inherit
 
   cd-judge:

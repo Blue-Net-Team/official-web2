@@ -1,5 +1,6 @@
 package com.bluenet.web.infrastructure.migration;
 
+import com.bluenet.web.testsupport.MigrationSql;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -60,7 +61,7 @@ class AlgorithmProblemPartialMigrationIntegrationTest {
         var configuration = Flyway.configure()
                 .dataSource(dataSource)
                 .outOfOrder(true)
-                .locations("filesystem:src/main/resources/db/migration");
+                .locations(MigrationSql.location());
         if (target != null)
             configuration.target(target);
         return configuration.load();

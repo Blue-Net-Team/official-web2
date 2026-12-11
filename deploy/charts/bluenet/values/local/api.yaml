@@ -7,21 +7,30 @@ kind: Deployment
 
 migration:
   enabled: true
+  image:
+    repository: bluenet-api-migration
+    tag: local
+    pullPolicy: IfNotPresent
   args:
-    - --spring.profiles.active=migration
-    - --spring.main.web-application-type=none
-    - --spring.flyway.enabled=true
+    - migrate
   backoffLimit: 0
   activeDeadlineSeconds: 600
   env:
-    - name: SPRING_PROFILES_ACTIVE
-      value: migration
-    - name: SPRING_FLYWAY_OUT_OF_ORDER
+    - name: FLYWAY_URL
+      value: jdbc:postgresql://bluenet-postgres:5432/db_blue_net
+    - name: FLYWAY_USER
+      value: postgres
+    - name: FLYWAY_PASSWORD
+      valueFrom:
+        secretKeyRef: { name: bluenet-postgres, key: postgres-password }
+    - name: FLYWAY_LOCATIONS
+      value: filesystem:/flyway/sql
+    - name: FLYWAY_BASELINE_ON_MIGRATE
       value: "true"
-    - name: SPRING_FLYWAY_VALIDATE_ON_MIGRATE
+    - name: FLYWAY_VALIDATE_ON_MIGRATE
+      value: "true"
+    - name: FLYWAY_OUT_OF_ORDER
       value: "false"
-    - name: SPRING_FLYWAY_ENABLED
-      value: "true"
 containerName: api
 replicas: 1
 

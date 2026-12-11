@@ -44,6 +44,7 @@ k3s 集群（5 节点，公网互访 + wireguard 加密 overlay）
 ```
 开发者改代码 → 提升 trigger/<svc> 版本号
    ↓ ci.yml：测试 + 构建 → ghcr.io（tag: <版本号> / sha-xxx / latest）
+      API 额外构建 bluenet-api-migration（同版本 Flyway CLI + src/migration/db）
    ↓ cd-<svc>.yml（纯 helm，无 SSH）：
        1. push-image job：ghcr 拉取 → 推送 ACR：<ns>/<repo>:<svc>-<版本号>（不可变）+ <svc>（浮动别名，仅调试）
        2. deploy job：调用 cd-helm-deploy.yml → helm upgrade --install bluenet-<svc> → rollout status
@@ -58,7 +59,9 @@ helm upgrade --install bluenet-api deploy/charts/bluenet -n bluenet \
   -f deploy/charts/bluenet/values/api.yaml \
   --set image.repository=<ACR>/<SERVICE-NAMESPACE>/<SERVICE-REPO> \
   --set image.tag=api-<版本号> \
-  --wait --timeout 5m
+  --set migration.image.repository=<ACR>/<SERVICE-NAMESPACE>/<SERVICE-REPO> \
+  --set migration.image.tag=migration-<版本号> \
+  --wait --timeout 10m
 ```
 
 基础服务（postgres/redis/rabbitmq）用 `<BASE-NAMESPACE>/<BASE-REPO>` 注入。
@@ -75,6 +78,21 @@ helm rollback bluenet-api <N> -n bluenet
 ```
 
 > 前提：CI 必须推送**不可变 tag**（`<svc>-<版本号>`）。若使用固定 tag（如 `:api`），镜像被覆盖后回滚会静默失败。
+
+### API 数据库迁移门禁与恢复
+
+- SQL 唯一来源是 `src/migration/db`，backend 不保存副本；仅修改该目录也会进入 API CI 构建。
+- API 发布先运行 `pre-install,pre-upgrade` Hook 中的 Flyway CLI Job，成功后才更新 Deployment；API 容器固定 `SPRING_FLYWAY_ENABLED=false`。
+- 正常发布使用 `FLYWAY_VALIDATE_ON_MIGRATE=true`、`FLYWAY_OUT_OF_ORDER=false`，禁止在通用 CD 中自动 `repair`。历史异常必须先在现有数据库副本执行 `info/validate/migrate` 预演并单独审批处理。
+- CD 在迁移前记录并缩容旧 API。迁移 Hook 失败时保留 Job 并输出日志；仅当 `schema_backward_compatible=true` 才恢复旧副本，不兼容迁移保持停服并进入人工恢复。
+- **Helm rollback 只回滚 API/Kubernetes 资源，不回滚数据库。** 新 API rollout 失败时也必须先确认旧 API 与当前 schema 兼容；不兼容或数据受损时停止写入并恢复发布前备份。
+
+失败排查：
+
+```bash
+kubectl -n bluenet describe job bluenet-api-migration
+kubectl -n bluenet logs job/bluenet-api-migration --all-containers=true --prefix=true
+```
 
 ## CI 依赖的 Secrets / Vars（全面 helm 后）
 

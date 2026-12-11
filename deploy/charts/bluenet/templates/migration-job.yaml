@@ -1,9 +1,21 @@
 {{- if .Values.migration.enabled }}
+{{- if not .Values.migration.image.repository }}
+{{- fail "migration.image.repository is required when migration.enabled=true" }}
+{{- end }}
+{{- if and (not .Values.migration.image.tag) (not .Values.migration.image.digest) }}
+{{- fail "migration.image.tag or migration.image.digest is required when migration.enabled=true" }}
+{{- end }}
 {{- $migration := deepCopy .Values -}}
+{{- $_ := set $migration "containerName" "migration" -}}
+{{- $_ := set $migration "image" .Values.migration.image -}}
 {{- $_ := set $migration "probes" (dict) -}}
 {{- $_ := set $migration "service" (dict "enabled" false) -}}
 {{- $_ := set $migration "args" .Values.migration.args -}}
-{{- $_ := set $migration "env" (concat .Values.env .Values.migration.env) -}}
+{{- $_ := set $migration "env" .Values.migration.env -}}
+{{- $_ := set $migration "envFrom" (list) -}}
+{{- $_ := set $migration "volumes" (list) -}}
+{{- $_ := set $migration "volumeMounts" (list) -}}
+{{- $_ := set $migration "initContainers" (list) -}}
 apiVersion: batch/v1
 kind: Job
 metadata:

@@ -59,6 +59,7 @@ Remove-Item $env:TEMP/bluenet.local.crt
 mvn clean package
 # 若 IDE 锁定 Windows target 文件，请先暂停 IDE 的自动构建，不要强行结束用户进程。
 docker build -t bluenet-api-service:1.2.0-local-truststore src/backend
+docker build --build-arg FLYWAY_VERSION=11.7.2 -t bluenet-api-migration:local src/migration
 docker build -t bluenet-judge-service:0.1.6-local-e64b82d4 src/judge-service
 
 helm upgrade bluenet-api deploy/charts/bluenet -n bluenet -f deploy/charts/bluenet/values/local/api.yaml

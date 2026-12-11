@@ -15,6 +15,7 @@ bluenet/
 │   ├── deployment.yaml      # kind=Deployment
 │   ├── statefulset.yaml     # kind=StatefulSet（含 volumeClaimTemplates）
 │   ├── cronjob.yaml         # kind=CronJob
+│   ├── migration-job.yaml   # API 专用 Flyway CLI pre-install/pre-upgrade Hook
 │   ├── service.yaml         # ClusterIP / NodePort / headless
 │   └── secret.yaml          # 可选，仅本地冒烟用；生产一律用预建 Secret 引用
 └── values/
@@ -59,13 +60,13 @@ helm upgrade --install bluenet-redis    $CHART -n $NS -f $CHART/values/redis.yam
 helm upgrade --install bluenet-rabbitmq $CHART -n $NS -f $CHART/values/rabbitmq.yaml --set image.repository=$ACR
 
 # 无状态
-helm upgrade --install bluenet-api      $CHART -n $NS -f $CHART/values/api.yaml      --set image.repository=$ACR --set image.tag=<版本>
+helm upgrade --install bluenet-api      $CHART -n $NS -f $CHART/values/api.yaml      --set image.repository=$ACR --set image.tag=api-<版本> --set migration.image.repository=$ACR --set migration.image.tag=migration-<版本>
 helm upgrade --install bluenet-frontend $CHART -n $NS -f $CHART/values/frontend.yaml --set image.repository=$ACR --set image.tag=<版本>
 helm upgrade --install bluenet-ai       $CHART -n $NS -f $CHART/values/ai.yaml       --set image.repository=$ACR --set image.tag=<版本>
 helm upgrade --install bluenet-judge    $CHART -n $NS -f $CHART/values/judge.yaml    --set image.repository=$ACR --set image.tag=<版本>
 
 # 只更新某个服务（不影响其他服务）
-helm upgrade bluenet-api $CHART -n $NS -f $CHART/values/api.yaml --set image.tag=<新版本>
+helm upgrade bluenet-api $CHART -n $NS -f $CHART/values/api.yaml --set image.repository=$ACR --set image.tag=api-<新版本> --set migration.image.repository=$ACR --set migration.image.tag=migration-<新版本>
 
 # 回滚单个服务
 helm rollback bluenet-api -n $NS
@@ -81,6 +82,11 @@ helm rollback bluenet-api -n $NS
 | `kind` | `Deployment` / `StatefulSet` / `CronJob` |
 | `replicas` | 副本数 |
 | `image.repository` / `image.tag` | 镜像地址与版本 |
+| `migration.enabled` | 仅 API 开启 Flyway CLI Hook；其他服务必须保持 false |
+| `migration.image.repository/tag/digest/pullPolicy` | 独立迁移镜像，开启迁移时必填 repository 及 tag/digest |
+| `migration.args` | Flyway CLI 子命令，正常发布固定为 `migrate` |
+| `migration.env[]` | 最小数据库/Flyway 配置；不继承 API env，密码仅允许 secretKeyRef |
+| `migration.backoffLimit/activeDeadlineSeconds` | 迁移重试与超时，默认 0 / 600 秒 |
 | `service.enabled/type/ports[]` | 是否建 Service、类型（ClusterIP/NodePort）、端口列表（`name/port/targetPort/nodePort`） |
 | `service.headless` | StatefulSet 额外建 headless Service |
 | `env[]` / `envFrom[]` | 环境变量（明文或 `secretKeyRef`） |
@@ -100,7 +106,7 @@ Chart 内**不写任何密码**，全部引用预先创建的 Secret（创建命
 
 | Secret | 键 | 使用者 |
 |--------|-----|--------|
-| `bluenet-postgres` | `postgres-password` | postgres / api |
+| `bluenet-postgres` | `postgres-password` | postgres / api / migration Job |
 | `bluenet-redis` | `redis-password` | redis / api |
 | `bluenet-rabbitmq` | `username`, `password`, `erlang-cookie` | rabbitmq / api / judge / ai |
 | `bluenet-api-secret` | `jwt-secret`, `oss-ak`, `oss-sk`, `mail-password`, `system-user-password`, `github-client-secret`, `github-app-webhook-secret`, `wps-bind-code` | api |
@@ -133,16 +139,20 @@ volumeMounts:
 | 可选辅助 tag | `<服务名>-latest` 仅供本地调试，**不得用于部署** |
 | 可选锁定 | `--set image.digest=sha256:...` 锁定内容哈希（防 tag 被重新推送） |
 
+API 同时使用 `api-<版本>` 与 `migration-<版本>` 两个不可变标签。迁移 SQL 只维护在 `src/migration/db`；API Deployment 禁用启动时迁移，Hook 成功后才更新 API。正常迁移必须 validate 且禁止 out-of-order；失败 Job 保留供诊断，成功 Job 自动清理。
+
 CI 注入方式（values 文件只提供默认/占位值）：
 
 ```bash
 helm upgrade --install bluenet-api deploy/charts/bluenet -n bluenet \
   -f deploy/charts/bluenet/values/api.yaml \
   --set image.repository=<ACR>/<命名空间>/<仓库名> \
-  --set image.tag=api-a1b2c3d
+  --set image.tag=api-a1b2c3d \
+  --set migration.image.repository=<ACR>/<命名空间>/<仓库名> \
+  --set migration.image.tag=migration-a1b2c3d
 ```
 
-回滚（helm 保存了每次 release 的 values 快照）：
+回滚（helm 保存了每次 release 的 values 快照）。**数据库不会随 Helm 回滚**：只有旧 API 与当前 schema 兼容时才可直接回滚，否则必须停止写入并执行备份恢复。
 
 ```bash
 helm history bluenet-api -n bluenet
